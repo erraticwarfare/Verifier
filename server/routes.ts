@@ -43,17 +43,16 @@ export async function registerRoutes(
   
   // Google Strategy
   if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
-      passport.use(new GoogleStrategy({
+    const host = process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0] || `${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+    
+    passport.use(new GoogleStrategy({
         clientID: process.env.GOOGLE_CLIENT_ID,
         clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-        callbackURL: "/api/auth/google/callback",
+        callbackURL: `https://${host}/api/auth/google/callback`,
         scope: ['https://www.googleapis.com/auth/youtube.readonly'],
         passReqToCallback: true
       },
       async (req: any, accessToken, refreshToken, profile, done) => {
-        // We passed discordId in state? 
-        // Passport strategies usually don't pass custom query params easily through the whole flow unless we use 'state'.
-        // We'll handle state in the route handler.
         return done(null, { profile, accessToken });
       }
     ));

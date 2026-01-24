@@ -3,6 +3,33 @@ import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 
+// Log buffer for real output on website
+const logBuffer: { type: string; message: string; timestamp: string }[] = [];
+const originalConsoleLog = console.log;
+const originalConsoleError = console.error;
+
+console.log = (...args: any[]) => {
+  originalConsoleLog(...args);
+  logBuffer.push({ 
+    type: "INFO", 
+    message: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '),
+    timestamp: new Date().toISOString()
+  });
+  if (logBuffer.length > 50) logBuffer.shift();
+};
+
+console.error = (...args: any[]) => {
+  originalConsoleError(...args);
+  logBuffer.push({ 
+    type: "ERROR", 
+    message: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '),
+    timestamp: new Date().toISOString()
+  });
+  if (logBuffer.length > 50) logBuffer.shift();
+};
+
+export { logBuffer };
+
 const app = express();
 const httpServer = createServer(app);
 
@@ -61,6 +88,12 @@ app.use((req, res, next) => {
 
 (async () => {
   await registerRoutes(httpServer, app);
+
+  // Setup pie alias
+  try {
+    const { exec } = await import('child_process');
+    exec('echo "alias pie=\'curl -s http://0.0.0.0:5000/pie\'" >> ~/.bash_profile');
+  } catch (e) {}
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
     const status = err.status || err.statusCode || 500;

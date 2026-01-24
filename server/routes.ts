@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { client, sendVerificationMessage } from "./bot";
+import { logBuffer } from "./index";
 import { google } from "googleapis";
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
@@ -179,6 +180,10 @@ export async function registerRoutes(
 
   app.get('/api/bot/status', (req, res) => {
     res.json({ online: client.isReady() });
+  });
+
+  app.get('/api/bot/logs', (req, res) => {
+    res.json({ logs: logBuffer });
   });
 
   // Start Bot

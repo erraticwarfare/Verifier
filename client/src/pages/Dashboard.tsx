@@ -5,11 +5,18 @@ import { Bot, Youtube, ShieldCheck, Terminal } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 export default function Dashboard() {
-  const { data, isLoading, error } = useBotStatus();
+  const { data: statusData, isLoading: isStatusLoading } = useQuery<{ online: boolean }>({
+    queryKey: ["/api/bot/status"],
+    refetchInterval: 5000,
+  });
 
-  const isOnline = data?.botConnected ?? false;
+  const { data: logsData } = useQuery<{ logs: { type: string; message: string }[] }>({
+    queryKey: ["/api/bot/logs"],
+    refetchInterval: 5000,
+  });
+
+  const isOnline = statusData?.online ?? false;
   const statusText = isOnline ? "Online" : "Offline";
-  const systemStatus = data?.status || "System initializing...";
 
   return (
     <div className="min-h-screen bg-background p-6 md:p-12 lg:p-16 transition-colors duration-300">
@@ -69,7 +76,7 @@ export default function Dashboard() {
           <StatusCard 
             label="System Health" 
             value="Stable" 
-            status={isLoading ? undefined : "online"}
+            status={isOnline ? "online" : "offline"}
             icon="activity"
           />
           <StatusCard 
@@ -130,28 +137,19 @@ export default function Dashboard() {
              <span>System Output</span>
            </div>
            <div className="space-y-2 text-muted-foreground/80">
-             <div className="flex gap-3">
-               <span className="text-blue-500">[INFO]</span>
-               <span>Initializing monitoring service...</span>
-             </div>
-             <div className="flex gap-3">
-               <span className="text-blue-500">[INFO]</span>
-               <span>Connecting to Discord Gateway...</span>
-             </div>
-             {isOnline ? (
-               <div className="flex gap-3">
-                 <span className="text-green-500">[SUCCESS]</span>
-                 <span>Bot connected successfully as FloGaming Bot</span>
+             {logsData?.logs.map((log, i) => (
+               <div key={i} className="flex gap-3">
+                 <span className={log.type === "SUCCESS" ? "text-green-500" : log.type === "ERROR" ? "text-red-500" : "text-blue-500"}>
+                   [{log.type}]
+                 </span>
+                 <span>{log.message}</span>
                </div>
-             ) : (
-                <div className="flex gap-3">
-                 <span className="text-yellow-500">[WAITING]</span>
-                 <span>Waiting for bot connection...</span>
+             ))}
+             {!logsData && (
+               <div className="flex gap-3 animate-pulse">
+                 <span className="text-gray-500">_</span>
                </div>
              )}
-             <div className="flex gap-3 animate-pulse">
-               <span className="text-gray-500">_</span>
-             </div>
            </div>
         </div>
 

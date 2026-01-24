@@ -17,10 +17,9 @@ export const client = new Client({
 
 const VERIFIED_ROLE_ID = "1194335353381867541";
 const NOTIFICATION_CHANNEL_ID = "1396482587635224636";
-const TARGET_YOUTUBE_CHANNEL_ID = "UC..."; // We need to resolve @flogaminggg to an ID. 
-// @flogaminggg -> UC... (User needs to provide this or we resolve it)
-// For now I'll use a placeholder or ask user to set it.
-const TARGET_CHANNEL_HANDLE = "@flogaminggg";
+const STAFF_CHANNEL_ID = "1396482676269252638";
+const TARGET_CHANNEL_HANDLE = "FlogamingGG";
+const TARGET_CHANNEL_URL = "https://www.youtube.com/@flogaminggg";
 
 client.once(Events.ClientReady, (c) => {
   console.log(`Ready! Logged in as ${c.user.tag}`);
@@ -42,12 +41,17 @@ export async function sendVerificationMessage(): Promise<string> {
       .setLabel("Verify Subscription")
       .setStyle(ButtonStyle.Primary);
 
-    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(verifyButton);
+    const manualButton = new ButtonBuilder()
+      .setCustomId("manual_verify")
+      .setLabel("Manual Verification")
+      .setStyle(ButtonStyle.Secondary);
+
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(verifyButton, manualButton);
 
     const embed = new EmbedBuilder()
       .setColor(0x0099FF)
       .setTitle("Verification Required")
-      .setDescription(`Please verify that you are subscribed to ${TARGET_CHANNEL_HANDLE} to get the Verified role.`);
+      .setDescription(`Please verify that you are subscribed to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}) to get the Verified role.\n\n**Warning:** This will use your YouTube account to verify your subscription status.`);
 
     await targetChannel.send({ embeds: [embed], components: [row] });
     return "Verification message sent successfully!";
@@ -84,26 +88,69 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     // 2. If not, we need them to auth with YouTube.
     // We'll send an ephemeral message with a link to our web server's auth route.
-    // passing the interaction ID or user ID to state.
-    
-    // We need the public URL of the replit instance.
-    // REPL_SLUG and REPL_OWNER are usually available.
-    const replitUrl = `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`; 
-    // Or better, just use the request host if we were in express, but here we are in bot.
-    // We'll trust the user to have a working domain.
-    // Actually, Replit apps have a specific URL format.
     
     const authUrl = `https://${process.env.REPL_ID}.id.repl.co/api/auth/youtube?discordId=${interaction.user.id}`;
 
     const embed = new EmbedBuilder()
       .setColor(0xFFA500)
       .setTitle("Link YouTube Account")
-      .setDescription(`Click the link below to verify your subscription to ${TARGET_CHANNEL_HANDLE}.\n\n[Login with YouTube](${authUrl})`);
+      .setDescription(`Click the link below to verify your subscription to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}).\n\n[Login with YouTube](${authUrl})\n\n**Warning:** This will use your YouTube account to verify your subscription status.`);
 
     await interaction.reply({ 
         embeds: [embed],
         ephemeral: true 
     });
+  } else if (interaction.customId === "manual_verify") {
+    try {
+      const staffChannel = await client.channels.fetch(STAFF_CHANNEL_ID) as TextChannel;
+      if (!staffChannel) {
+        return interaction.reply({ content: "Could not find staff channel.", ephemeral: true });
+      }
+
+      const approveButton = new ButtonBuilder()
+        .setCustomId(`approve_${interaction.user.id}`)
+        .setLabel("Yes")
+        .setStyle(ButtonStyle.Success);
+
+      const denyButton = new ButtonBuilder()
+        .setCustomId(`deny_${interaction.user.id}`)
+        .setLabel("No")
+        .setStyle(ButtonStyle.Danger);
+
+      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(approveButton, denyButton);
+
+      const embed = new EmbedBuilder()
+        .setColor(0xFFFF00)
+        .setTitle("Manual Verification Request")
+        .setDescription(`User ${interaction.user.tag} (${interaction.user.id}) is requesting manual verification. Should they be verified?`);
+
+      await staffChannel.send({ embeds: [embed], components: [row] });
+      await interaction.reply({ content: "Manual verification request sent to staff.", ephemeral: true });
+    } catch (error) {
+      console.error(error);
+      await interaction.reply({ content: "Error sending manual verification request.", ephemeral: true });
+    }
+  } else if (interaction.customId.startsWith("approve_")) {
+    const userId = interaction.customId.split("_")[1];
+    const member = await interaction.guild?.members.fetch(userId);
+    if (member) {
+      await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
+      await interaction.update({ content: `User ${member.user.tag} has been approved.`, components: [], embeds: [] });
+      try {
+        await member.send("Your manual verification has been approved!");
+      } catch (e) {}
+    } else {
+      await interaction.reply({ content: "Member not found.", ephemeral: true });
+    }
+  } else if (interaction.customId.startsWith("deny_")) {
+    const userId = interaction.customId.split("_")[1];
+    const member = await interaction.guild?.members.fetch(userId);
+    await interaction.update({ content: `User ${member?.user.tag || userId} has been denied.`, components: [], embeds: [] });
+    if (member) {
+      try {
+        await member.send("Your manual verification request was denied.");
+      } catch (e) {}
+    }
   }
 });
 

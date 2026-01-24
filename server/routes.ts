@@ -43,7 +43,7 @@ export async function registerRoutes(
   
   // Google Strategy
   if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
-    const host = process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0] || `${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+    const host = process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0] || `${process.env.REPL_ID}.id.replit.app`;
     
     passport.use(new GoogleStrategy({
         clientID: process.env.GOOGLE_CLIENT_ID,

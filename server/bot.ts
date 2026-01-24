@@ -97,7 +97,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
 
-    const host = process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0] || `${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+    const host = process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0] || `${process.env.REPL_ID}.id.replit.app`;
     const authUrl = `https://${host}/api/auth/youtube?discordId=${interaction.user.id}`;
 
     const embed = new EmbedBuilder()

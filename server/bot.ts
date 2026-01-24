@@ -50,8 +50,11 @@ export async function sendVerificationMessage(): Promise<string> {
 
     const embed = new EmbedBuilder()
       .setColor(0x0099FF)
-      .setTitle("Verification Required")
-      .setDescription(`Please verify that you are subscribed to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}) to get the Verified role.\n\n**Warning:** This will use your YouTube account to verify your subscription status.`);
+      .setTitle("FlogamingGG Verification")
+      .setDescription(`Welcome! To access the full server and get your Verified role, please verify that you are subscribed to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}).\n\n**Automated Verification:** Click the button below to link your YouTube account.\n**Manual Verification:** If you prefer, click the manual button to upload a screenshot for staff review.\n\n*Warning: Automated verification will use your YouTube account to verify your subscription status.*`)
+      .setThumbnail("https://www.youtube.com/s/desktop/28214371/img/favicon_144x144.png") // Generic YouTube icon
+      .setFooter({ text: "Official FlogamingGG Verification System" })
+      .setTimestamp();
 
     await targetChannel.send({ embeds: [embed], components: [row] });
     return "Verification message sent successfully!";
@@ -63,7 +66,13 @@ export async function sendVerificationMessage(): Promise<string> {
 // "pie" command
 client.on(Events.MessageCreate, async (message) => {
   if (message.content === "!pie" || message.content === "pie") {
+    if (!message.member?.permissions.has("Administrator")) return;
     await sendVerificationMessage();
+    const embed = new EmbedBuilder()
+      .setColor(0x00FF00)
+      .setTitle("System Update")
+      .setDescription("Verification system has been deployed to the target channel.");
+    await message.reply({ embeds: [embed] });
   }
 });
 
@@ -76,93 +85,160 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const user = await storage.getUserByDiscordId(interaction.user.id);
     
     if (user && user.isSubscribed) {
-      // Already verified
-       // Grant role just in case
       const member = await interaction.guild?.members.fetch(interaction.user.id);
       if (member) {
          await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
       }
-      await interaction.reply({ content: "You are already verified!", ephemeral: true });
+      const embed = new EmbedBuilder()
+        .setColor(0x00FF00)
+        .setTitle("Success")
+        .setDescription("You are already verified! Your role has been synchronized.");
+      await interaction.reply({ embeds: [embed], ephemeral: true });
       return;
     }
 
-    // 2. If not, we need them to auth with YouTube.
-    // We'll send an ephemeral message with a link to our web server's auth route.
-    
     const authUrl = `https://${process.env.REPL_ID}.id.repl.co/api/auth/youtube?discordId=${interaction.user.id}`;
 
     const embed = new EmbedBuilder()
       .setColor(0xFFA500)
-      .setTitle("Link YouTube Account")
-      .setDescription(`Click the link below to verify your subscription to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}).\n\n[Login with YouTube](${authUrl})\n\n**Warning:** This will use your YouTube account to verify your subscription status.`);
+      .setTitle("Account Linking")
+      .setDescription(`To verify your subscription to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}), please connect your YouTube account.\n\n[Click here to Login with YouTube](${authUrl})\n\n**Note:** This access is used strictly to verify your subscription status.`)
+      .setFooter({ text: "FlogamingGG Verification System" });
 
     await interaction.reply({ 
         embeds: [embed],
         ephemeral: true 
     });
   } else if (interaction.customId === "manual_verify") {
-    try {
-      const staffChannel = await client.channels.fetch(STAFF_CHANNEL_ID) as TextChannel;
-      if (!staffChannel) {
-        return interaction.reply({ content: "Could not find staff channel.", ephemeral: true });
+    const embed = new EmbedBuilder()
+      .setColor(0x3498DB)
+      .setTitle("Manual Verification Process")
+      .setDescription("To proceed with manual verification, please upload a screenshot clearly showing your subscription to **FlogamingGG**.\n\n**Instructions:**\n1. Take a screenshot of your YouTube 'Subscriptions' page or the channel page showing the 'Subscribed' button.\n2. Upload the image in this channel within the next 2 minutes.")
+      .setFooter({ text: "Our staff will review your submission shortly." });
+    
+    await interaction.reply({ embeds: [embed], ephemeral: true });
+
+    const filter = (m: any) => m.author.id === interaction.user.id && m.attachments.size > 0;
+    const collector = interaction.channel?.createMessageCollector({ filter, time: 120000, max: 1 });
+
+    collector?.on('collect', async (m) => {
+      try {
+        const staffChannel = await client.channels.fetch(STAFF_CHANNEL_ID) as TextChannel;
+        if (!staffChannel) {
+          const errorEmbed = new EmbedBuilder()
+            .setColor(0xFF0000)
+            .setTitle("System Error")
+            .setDescription("The staff verification channel could not be found. Please contact an administrator.");
+          await interaction.followUp({ embeds: [errorEmbed], ephemeral: true });
+          return;
+        }
+
+        const screenshot = m.attachments.first()?.url;
+
+        const approveButton = new ButtonBuilder()
+          .setCustomId(`approve_${interaction.user.id}`)
+          .setLabel("Approve & Grant Role")
+          .setStyle(ButtonStyle.Success);
+
+        const denyButton = new ButtonBuilder()
+          .setCustomId(`deny_${interaction.user.id}`)
+          .setLabel("Deny Request")
+          .setStyle(ButtonStyle.Danger);
+
+        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(approveButton, denyButton);
+
+        const staffEmbed = new EmbedBuilder()
+          .setColor(0xFFFF00)
+          .setTitle("Manual Verification Request")
+          .setAuthor({ name: m.author.tag, iconURL: m.author.displayAvatarURL() })
+          .addFields(
+            { name: "User", value: `<@${m.author.id}>`, inline: true },
+            { name: "ID", value: m.author.id, inline: true }
+          )
+          .setDescription("A user has submitted a screenshot for manual subscription verification.")
+          .setImage(screenshot || null)
+          .setTimestamp();
+
+        await staffChannel.send({ embeds: [staffEmbed], components: [row] });
+        
+        const successEmbed = new EmbedBuilder()
+          .setColor(0x00FF00)
+          .setTitle("Submission Received")
+          .setDescription("Your screenshot has been successfully submitted to our staff for review. You will receive a DM once a decision has been made.");
+        
+        await interaction.followUp({ embeds: [successEmbed], ephemeral: true });
+        if (m.deletable) await m.delete().catch(() => {});
+      } catch (error) {
+        console.error(error);
+        const errEmbed = new EmbedBuilder()
+          .setColor(0xFF0000)
+          .setTitle("Error")
+          .setDescription("An unexpected error occurred while processing your request.");
+        await interaction.followUp({ embeds: [errEmbed], ephemeral: true });
       }
+    });
 
-      const approveButton = new ButtonBuilder()
-        .setCustomId(`approve_${interaction.user.id}`)
-        .setLabel("Yes")
-        .setStyle(ButtonStyle.Success);
-
-      const denyButton = new ButtonBuilder()
-        .setCustomId(`deny_${interaction.user.id}`)
-        .setLabel("No")
-        .setStyle(ButtonStyle.Danger);
-
-      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(approveButton, denyButton);
-
-      const embed = new EmbedBuilder()
-        .setColor(0xFFFF00)
-        .setTitle("Manual Verification Request")
-        .setDescription(`User ${interaction.user.tag} (${interaction.user.id}) is requesting manual verification. Should they be verified?`);
-
-      await staffChannel.send({ embeds: [embed], components: [row] });
-      await interaction.reply({ content: "Manual verification request sent to staff.", ephemeral: true });
-    } catch (error) {
-      console.error(error);
-      await interaction.reply({ content: "Error sending manual verification request.", ephemeral: true });
-    }
+    collector?.on('end', (collected, reason) => {
+      if (reason === 'time' && collected.size === 0) {
+        const timeoutEmbed = new EmbedBuilder()
+          .setColor(0xFFA500)
+          .setTitle("Request Timed Out")
+          .setDescription("You did not upload a screenshot in time. Please click the Manual Verification button again if you still wish to proceed.");
+        interaction.followUp({ embeds: [timeoutEmbed], ephemeral: true }).catch(() => {});
+      }
+    });
   } else if (interaction.customId.startsWith("approve_")) {
     const userId = interaction.customId.split("_")[1];
     const member = await interaction.guild?.members.fetch(userId);
     if (member) {
       await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
-      await interaction.update({ content: `User ${member.user.tag} has been approved.`, components: [], embeds: [] });
-      try {
-        await member.send("Your manual verification has been approved!");
-      } catch (e) {}
-    } else {
-      await interaction.reply({ content: "Member not found.", ephemeral: true });
+      const updateEmbed = new EmbedBuilder()
+        .setColor(0x00FF00)
+        .setTitle("Request Approved")
+        .setDescription(`Member <@${userId}> has been verified by <@${interaction.user.id}>.`);
+      await interaction.update({ embeds: [updateEmbed], components: [] });
+      
+      const dmEmbed = new EmbedBuilder()
+        .setColor(0x00FF00)
+        .setTitle("Verified!")
+        .setDescription("Your manual verification request has been approved! You now have the Verified role in FlogamingGG.");
+      await member.send({ embeds: [dmEmbed] }).catch(() => {});
     }
   } else if (interaction.customId.startsWith("deny_")) {
     const userId = interaction.customId.split("_")[1];
     const member = await interaction.guild?.members.fetch(userId);
-    await interaction.update({ content: `User ${member?.user.tag || userId} has been denied.`, components: [], embeds: [] });
+    const updateEmbed = new EmbedBuilder()
+      .setColor(0xFF0000)
+      .setTitle("Request Denied")
+      .setDescription(`Manual verification for <@${userId}> was denied by <@${interaction.user.id}>.`);
+    await interaction.update({ embeds: [updateEmbed], components: [] });
+    
     if (member) {
-      try {
-        await member.send("Your manual verification request was denied.");
-      } catch (e) {}
+      const dmEmbed = new EmbedBuilder()
+        .setColor(0xFF0000)
+        .setTitle("Verification Denied")
+        .setDescription("Your manual verification request was denied. Please ensure your screenshot clearly shows your subscription status.");
+      await member.send({ embeds: [dmEmbed] }).catch(() => {});
     }
   }
 });
 
 // Guild Member Add
 client.on(Events.GuildMemberAdd, async (member) => {
-  // "tracks if the user that joins is subscribed"
-  // If we have them in DB, give role.
   const user = await storage.getUserByDiscordId(member.id);
   if (user && user.isSubscribed) {
     await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
   } else {
-     // Optional: DM them? prompt didn't strictly say DM, but "tracks if...".
-     // If we don't know, we can't do much until they verify.
+    const welcomeEmbed = new EmbedBuilder()
+      .setColor(0x0099FF)
+      .setTitle("Welcome to FlogamingGG!")
+      .setDescription(`Hello <@${member.id}>! To access the full server, please verify that you are subscribed to our YouTube channel.\n\nYou can find the verification instructions in the <#${NOTIFICATION_CHANNEL_ID}> channel.`)
+      .setThumbnail(member.user.displayAvatarURL())
+      .setFooter({ text: "Subscription Verification Required" });
+    
+    const channel = await client.channels.fetch(NOTIFICATION_CHANNEL_ID) as TextChannel;
+    if (channel) {
+      await channel.send({ content: `<@${member.id}>`, embeds: [welcomeEmbed] });
+    }
   }
 });

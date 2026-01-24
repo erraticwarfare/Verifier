@@ -63,8 +63,18 @@ export async function sendVerificationMessage(): Promise<string> {
   }
 }
 
-// "pie" command
+// Message Protection & Deployment Command
 client.on(Events.MessageCreate, async (message) => {
+  // Delete non-bot messages in verification channel to keep it clean
+  if (message.channelId === NOTIFICATION_CHANNEL_ID && !message.author.bot) {
+    // We allow the message to exist for a split second so collectors can pick it up
+    // but we generally want to delete it immediately.
+    setTimeout(() => {
+      message.delete().catch(() => {});
+    }, 1000);
+    return;
+  }
+
   if (message.content === "!pie" || message.content === "pie") {
     if (!message.member?.permissions.has("Administrator")) return;
     await sendVerificationMessage();

@@ -69,7 +69,9 @@ export async function registerRoutes(
     
     passport.authenticate('google', { 
         scope: ['https://www.googleapis.com/auth/youtube.readonly'],
-        state: state
+        state: state,
+        prompt: 'consent',
+        accessType: 'offline'
     })(req, res, next);
   });
 

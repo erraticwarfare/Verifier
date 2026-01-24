@@ -93,7 +93,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     // We'll trust the user to have a working domain.
     // Actually, Replit apps have a specific URL format.
     
-    const authUrl = `${replitUrl}/api/auth/youtube?discordId=${interaction.user.id}`;
+    const authUrl = `https://${process.env.REPL_ID}.id.repl.co/api/auth/youtube?discordId=${interaction.user.id}`;
 
     const embed = new EmbedBuilder()
       .setColor(0xFFA500)

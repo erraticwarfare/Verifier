@@ -2,6 +2,7 @@ import { useBotStatus } from "@/hooks/use-bot-status";
 import { StatusCard } from "@/components/StatusCard";
 import { motion } from "framer-motion";
 import { Bot, Youtube, ShieldCheck, Terminal } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export default function Dashboard() {
   const { data, isLoading, error } = useBotStatus();
@@ -11,7 +12,7 @@ export default function Dashboard() {
   const systemStatus = data?.status || "System initializing...";
 
   return (
-    <div className="min-h-screen bg-background p-6 md:p-12 lg:p-16">
+    <div className="min-h-screen bg-background p-6 md:p-12 lg:p-16 transition-colors duration-300">
       <div className="max-w-5xl mx-auto space-y-12">
         
         {/* Header Section */}
@@ -43,15 +44,18 @@ export default function Dashboard() {
             </motion.p>
           </div>
 
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.3 }}
-            className="flex items-center gap-3 bg-card border border-border px-5 py-3 rounded-2xl shadow-sm"
-          >
-            <div className={`w-3 h-3 rounded-full ${isOnline ? "bg-green-500 animate-pulse" : "bg-red-500"}`} />
-            <span className="font-medium">{statusText}</span>
-          </motion.div>
+          <div className="flex items-center gap-4">
+            <ThemeToggle />
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.3 }}
+              className="flex items-center gap-3 bg-card border border-border px-5 py-3 rounded-2xl shadow-sm"
+            >
+              <div className={`w-3 h-3 rounded-full ${isOnline ? "bg-green-500 animate-pulse" : "bg-red-500"}`} />
+              <span className="font-medium">{statusText}</span>
+            </motion.div>
+          </div>
         </div>
 
         {/* Metrics Grid */}

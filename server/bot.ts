@@ -59,34 +59,7 @@ export async function sendVerificationMessage(): Promise<string> {
 // "pie" command
 client.on(Events.MessageCreate, async (message) => {
   if (message.content === "!pie" || message.content === "pie") {
-    // "send a message ... to the same channel with a button"
-    
-    // Check if message is in the notification channel? Or just same channel? 
-    // "send a message (when I type "pie" in shell) to the same channel"
-    // I'll assume "same channel" means where the command was typed.
-    // BUT "send a message ... to 1396482587635224636"
-    // So !pie -> send to 1396482587635224636
-    
-    const targetChannel = await client.channels.fetch(NOTIFICATION_CHANNEL_ID) as TextChannel;
-    if (!targetChannel) {
-      message.reply("Could not find notification channel.");
-      return;
-    }
-
-    const verifyButton = new ButtonBuilder()
-      .setCustomId("check_subscription")
-      .setLabel("Verify Subscription")
-      .setStyle(ButtonStyle.Primary);
-
-    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(verifyButton);
-
-    const embed = new EmbedBuilder()
-      .setColor(0x0099FF)
-      .setTitle("Verification Required")
-      .setDescription(`Please verify that you are subscribed to ${TARGET_CHANNEL_HANDLE} to get the Verified role.`);
-
-    await targetChannel.send({ embeds: [embed], components: [row] });
-    // message.reply("Verification message sent.");
+    await sendVerificationMessage();
   }
 });
 

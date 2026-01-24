@@ -170,9 +170,13 @@ export async function registerRoutes(
   );
 
   // Pie command - send verification message via shell
-  app.get('/api/pie', async (req, res) => {
+  app.get('/pie', async (req, res) => {
     const result = await sendVerificationMessage();
     res.send(result);
+  });
+
+  app.get('/api/bot/status', (req, res) => {
+    res.json({ online: client.isReady() });
   });
 
   // Start Bot

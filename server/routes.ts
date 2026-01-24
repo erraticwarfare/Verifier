@@ -148,6 +148,8 @@ export async function registerRoutes(
                  const guild = await client.guilds.fetch(guildId);
                  const member = await guild.members.fetch(discordId);
                  await member.roles.add(roleId);
+                 const unverifiedRoleId = "1287746149029118034";
+                 await member.roles.remove(unverifiedRoleId).catch(console.error);
                  
                  // Send ephemeral confirmation? 
                  // We are in a web request here, not discord interaction.

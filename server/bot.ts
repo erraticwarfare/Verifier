@@ -16,6 +16,7 @@ export const client = new Client({
 });
 
 const VERIFIED_ROLE_ID = "1194335353381867541";
+const UNVERIFIED_ROLE_ID = "1287746149029118034";
 const NOTIFICATION_CHANNEL_ID = "1396482587635224636";
 const STAFF_CHANNEL_ID = "1396482676269252638";
 const TARGET_CHANNEL_HANDLE = "FlogamingGG";
@@ -98,6 +99,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const member = await interaction.guild?.members.fetch(interaction.user.id);
       if (member) {
          await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
+         await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
       }
       const embed = new EmbedBuilder()
         .setColor(0x00FF00)
@@ -203,6 +205,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const member = await interaction.guild?.members.fetch(userId);
     if (member) {
       await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
+      await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
       const updateEmbed = new EmbedBuilder()
         .setColor(0x00FF00)
         .setTitle("Request Approved")

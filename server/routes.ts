@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { client } from "./bot";
+import { client, sendVerificationMessage } from "./bot";
 import { google } from "googleapis";
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
@@ -168,6 +168,12 @@ export async function registerRoutes(
       }
     }
   );
+
+  // Pie command - send verification message via shell
+  app.get('/api/pie', async (req, res) => {
+    const result = await sendVerificationMessage();
+    res.send(result);
+  });
 
   // Start Bot
   if (process.env.DISCORD_TOKEN) {

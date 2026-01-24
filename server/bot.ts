@@ -26,6 +26,36 @@ client.once(Events.ClientReady, (c) => {
   console.log(`Ready! Logged in as ${c.user.tag}`);
 });
 
+export async function sendVerificationMessage(): Promise<string> {
+  if (!client.isReady()) {
+    return "Bot is not ready yet.";
+  }
+  
+  try {
+    const targetChannel = await client.channels.fetch(NOTIFICATION_CHANNEL_ID) as TextChannel;
+    if (!targetChannel) {
+      return "Could not find notification channel.";
+    }
+
+    const verifyButton = new ButtonBuilder()
+      .setCustomId("check_subscription")
+      .setLabel("Verify Subscription")
+      .setStyle(ButtonStyle.Primary);
+
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(verifyButton);
+
+    const embed = new EmbedBuilder()
+      .setColor(0x0099FF)
+      .setTitle("Verification Required")
+      .setDescription(`Please verify that you are subscribed to ${TARGET_CHANNEL_HANDLE} to get the Verified role.`);
+
+    await targetChannel.send({ embeds: [embed], components: [row] });
+    return "Verification message sent successfully!";
+  } catch (error) {
+    return `Error sending message: ${error}`;
+  }
+}
+
 // "pie" command
 client.on(Events.MessageCreate, async (message) => {
   if (message.content === "!pie" || message.content === "pie") {

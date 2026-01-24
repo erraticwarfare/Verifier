@@ -97,7 +97,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
 
-    const authUrl = `https://${process.env.REPL_ID}.id.repl.co/api/auth/youtube?discordId=${interaction.user.id}`;
+    const authUrl = `https://${process.env.REPL_ID}.id.replit.app/api/auth/youtube?discordId=${interaction.user.id}`;
 
     const embed = new EmbedBuilder()
       .setColor(0xFFA500)

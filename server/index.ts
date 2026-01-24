@@ -10,9 +10,13 @@ const originalConsoleError = console.error;
 
 console.log = (...args: any[]) => {
   originalConsoleLog(...args);
+  const message = args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ');
+  // Avoid recursion and flooding
+  if (message.includes('/api/bot/logs')) return;
+  
   logBuffer.push({ 
     type: "INFO", 
-    message: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '),
+    message,
     timestamp: new Date().toISOString()
   });
   if (logBuffer.length > 50) logBuffer.shift();
@@ -20,9 +24,13 @@ console.log = (...args: any[]) => {
 
 console.error = (...args: any[]) => {
   originalConsoleError(...args);
+  const message = args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ');
+  // Avoid recursion and flooding
+  if (message.includes('/api/bot/logs')) return;
+
   logBuffer.push({ 
     type: "ERROR", 
-    message: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '),
+    message,
     timestamp: new Date().toISOString()
   });
   if (logBuffer.length > 50) logBuffer.shift();

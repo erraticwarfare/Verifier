@@ -1,4 +1,4 @@
-import { useBotStatus } from "@/hooks/use-bot-status";
+import { useQuery } from "@tanstack/react-query";
 import { StatusCard } from "@/components/StatusCard";
 import { motion } from "framer-motion";
 import { Bot, Youtube, ShieldCheck, Terminal } from "lucide-react";

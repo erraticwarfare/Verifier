@@ -190,11 +190,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await interaction.reply({ embeds: [embed], ephemeral: true });
         // Collector logic would go here, similar to the button one
       } else if (sub === 'status') {
+        const member = await interaction.guild?.members.fetch(interaction.user.id);
+        const hasVerifiedRole = member?.roles.cache.has(VERIFIED_ROLE_ID);
+        
         const user = await storage.getUserByDiscordId(interaction.user.id);
+        const isVerified = hasVerifiedRole || user?.isSubscribed;
+
+        if (isVerified && !user?.isSubscribed) {
+          await storage.updateUser(interaction.user.id, { isSubscribed: true, verifiedAt: new Date() });
+        }
+
         const embed = new EmbedBuilder()
-          .setColor(user?.isSubscribed ? 0x00FF00 : 0xFF0000)
+          .setColor(isVerified ? 0x00FF00 : 0xFF0000)
           .setTitle("Verification Status")
-          .setDescription(user?.isSubscribed ? "You are verified! Enjoy the server." : "You are not verified yet. Please use the verification channel to get started.")
+          .setDescription(isVerified ? "You are verified! Enjoy the server." : "You are not verified yet. Please use the verification channel to get started.")
           .setTimestamp();
         await interaction.reply({ embeds: [embed], ephemeral: true });
       } else if (sub === 'unlink') {

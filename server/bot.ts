@@ -604,10 +604,9 @@ client.on(Events.GuildMemberAdd, async (member) => {
   } else {
     const welcomeEmbed = new EmbedBuilder()
       .setColor(0x0099FF)
-      .setTitle("Welcome to FlogamingGG!")
-      .setDescription(`Hello <@${member.id}>! To access the full server, please verify that you are subscribed to our YouTube channel.\n\nYou can find the verification instructions in the <#${NOTIFICATION_CHANNEL_ID}> channel.`)
-      .setThumbnail(member.user.displayAvatarURL())
-      .setFooter({ text: "Subscription Verification Required" });
+      .setTitle("Subscription Verification Required")
+      .setDescription(`Welcome to FlogamingGG!\nHello <@${member.id}>! To access the full server, please verify that you are subscribed to our YouTube channel.\n\nYou can find the verification instructions in the <#${NOTIFICATION_CHANNEL_ID}> channel.`)
+      .setThumbnail(member.user.displayAvatarURL());
     
     const channel = await client.channels.fetch(WELCOME_CHANNEL_ID) as TextChannel;
     if (channel) {

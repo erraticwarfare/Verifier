@@ -315,11 +315,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
 
         const screenshot = m.attachments.first()!;
-        if (screenshot.size < 50000) { // Small file size check (approx < 50KB)
+        if (screenshot.size < 5000) { // Reduced from 50KB to 5KB
            const lowResEmbed = new EmbedBuilder()
             .setColor(0xFF0000)
-            .setTitle("Image Quality Low")
-            .setDescription("The uploaded screenshot seems too small or low quality. Please provide a clear, high-resolution screenshot.");
+            .setTitle("Image Quality Very Low")
+            .setDescription("The uploaded screenshot seems too small to be readable. Please provide a slightly clearer screenshot.");
           await interaction.followUp({ embeds: [lowResEmbed], ephemeral: true });
           return;
         }

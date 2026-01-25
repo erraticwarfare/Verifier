@@ -344,7 +344,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         let user = await storage.getUserByDiscordId(target.id);
         const member = await interaction.guild?.members.fetch(target.id).catch(() => null);
         const hasVerifiedRole = member?.roles.cache.has(VERIFIED_ROLE_ID);
-        const isVerified = hasVerifiedRole || user?.isSubscribed;
+        const isVerified = !!hasVerifiedRole || !!user?.isSubscribed;
 
         // Auto-sync if they have the role but aren't in DB or marked as subscribed
         if (isVerified && (!user || !user.isSubscribed)) {
@@ -355,6 +355,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           if (!user) {
             user = await storage.createUser({
               discordId: target.id,
+              youtubeChannelId: null,
               isSubscribed: true,
               verifiedAt: new Date()
             });

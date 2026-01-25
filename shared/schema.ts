@@ -1,4 +1,4 @@
-import { pgTable, text, serial, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, boolean, timestamp, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -8,7 +8,7 @@ export const users = pgTable("users", {
   youtubeChannelId: text("youtube_channel_id"),
   isSubscribed: boolean("is_subscribed").default(false),
   verifiedAt: timestamp("verified_at"),
-  chatStreak: serial("chat_streak").default(0),
+  chatStreak: integer("chat_streak").default(0),
   lastChatAt: timestamp("last_chat_at"),
 });
 

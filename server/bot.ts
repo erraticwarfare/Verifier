@@ -149,20 +149,32 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await storage.updateUser(userId, { isSubscribed: true, verifiedAt: new Date() });
         const dmEmbed = new EmbedBuilder()
           .setColor(0x00FF00)
-          .setTitle("Verified!")
-          .setDescription(`Your request was approved. Reason: ${reason}`);
+          .setTitle("Verification Approved")
+          .setDescription(`Your verification request has been approved.\n\n**Staff Reason:** ${reason}`)
+          .setTimestamp();
         await member.send({ embeds: [dmEmbed] }).catch(() => {});
       }
-      await interaction.reply({ content: `Approved <@${userId}> with reason: ${reason}` });
+      const successEmbed = new EmbedBuilder()
+        .setColor(0x00FF00)
+        .setTitle("Action Recorded")
+        .setDescription(`Successfully approved <@${userId}> with reason: ${reason}`)
+        .setTimestamp();
+      await interaction.reply({ embeds: [successEmbed] });
     } else {
       if (member) {
         const dmEmbed = new EmbedBuilder()
           .setColor(0xFF0000)
-          .setTitle("Denied")
-          .setDescription(`Your request was denied. Reason: ${reason}`);
+          .setTitle("Verification Denied")
+          .setDescription(`Your verification request was denied.\n\n**Staff Reason:** ${reason}`)
+          .setTimestamp();
         await member.send({ embeds: [dmEmbed] }).catch(() => {});
       }
-      await interaction.reply({ content: `Denied <@${userId}> with reason: ${reason}` });
+      const denyEmbed = new EmbedBuilder()
+        .setColor(0xFF0000)
+        .setTitle("Action Recorded")
+        .setDescription(`Successfully denied <@${userId}> with reason: ${reason}`)
+        .setTimestamp();
+      await interaction.reply({ embeds: [denyEmbed] });
     }
     return;
   }
@@ -182,18 +194,36 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const embed = new EmbedBuilder()
           .setColor(user?.isSubscribed ? 0x00FF00 : 0xFF0000)
           .setTitle("Verification Status")
-          .setDescription(user?.isSubscribed ? "You are verified!" : "You are not verified yet.");
+          .setDescription(user?.isSubscribed ? "You are verified! Enjoy the server." : "You are not verified yet. Please use the verification channel to get started.")
+          .setTimestamp();
         await interaction.reply({ embeds: [embed], ephemeral: true });
       } else if (sub === 'unlink') {
         await storage.updateUser(interaction.user.id, { isSubscribed: false });
         const member = await interaction.guild?.members.fetch(interaction.user.id);
         if (member) await member.roles.remove(VERIFIED_ROLE_ID).catch(console.error);
-        await interaction.reply({ content: "You have been unverified.", ephemeral: true });
+        
+        const embed = new EmbedBuilder()
+          .setColor(0xFFA500)
+          .setTitle("Account Unlinked")
+          .setDescription("You have been unverified and your roles have been removed.")
+          .setTimestamp();
+        await interaction.reply({ embeds: [embed], ephemeral: true });
       } else if (sub === 'history') {
         if (!interaction.memberPermissions?.has('Administrator')) return interaction.reply({ content: "Staff only.", ephemeral: true });
         const target = interaction.options.getUser('user')!;
         const user = await storage.getUserByDiscordId(target.id);
-        await interaction.reply({ content: `History for <@${target.id}>: ${user?.isSubscribed ? 'Verified' : 'Unverified'}. Last verification: ${user?.verifiedAt || 'Never'}`, ephemeral: true });
+        
+        const embed = new EmbedBuilder()
+          .setColor(0x3498DB)
+          .setTitle("User Verification History")
+          .setAuthor({ name: target.tag, iconURL: target.displayAvatarURL() })
+          .addFields(
+            { name: "Status", value: user?.isSubscribed ? "✅ Verified" : "❌ Unverified", inline: true },
+            { name: "Verified At", value: user?.verifiedAt ? user.verifiedAt.toLocaleString() : "Never", inline: true },
+            { name: "Chat Streak", value: `${user?.chatStreak || 0} messages`, inline: true }
+          )
+          .setTimestamp();
+        await interaction.reply({ embeds: [embed], ephemeral: true });
       } else if (sub === 'user') {
         if (!interaction.memberPermissions?.has('Administrator')) return interaction.reply({ content: "Staff only.", ephemeral: true });
         const target = interaction.options.getUser('user')!;
@@ -203,11 +233,22 @@ client.on(Events.InteractionCreate, async (interaction) => {
           await targetMember.roles.add(VERIFIED_ROLE_ID).catch(console.error);
           await targetMember.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
         }
-        await interaction.reply({ content: `Successfully verified <@${target.id}>.`, ephemeral: true });
+        
+        const embed = new EmbedBuilder()
+          .setColor(0x00FF00)
+          .setTitle("Staff Verification")
+          .setDescription(`Successfully verified <@${target.id}> manually.`)
+          .setTimestamp();
+        await interaction.reply({ embeds: [embed], ephemeral: true });
       }
     } else if (interaction.commandName === 'streaks') {
       const user = await storage.getUserByDiscordId(interaction.user.id);
-      await interaction.reply({ content: `Your chat streak: ${user?.chatStreak || 0} messages!`, ephemeral: true });
+      const embed = new EmbedBuilder()
+        .setColor(0x9B59B6)
+        .setTitle("Chat Streaks")
+        .setDescription(`Your current chat streak is **${user?.chatStreak || 0}** messages! Keep it up!`)
+        .setTimestamp();
+      await interaction.reply({ embeds: [embed], ephemeral: true });
     } else if (interaction.commandName === 'easteregg') {
       const member = await interaction.guild?.members.fetch(interaction.user.id);
       if (!member?.roles.cache.has(VERIFIED_ROLE_ID)) return interaction.reply({ content: "Verified users only!", ephemeral: true });

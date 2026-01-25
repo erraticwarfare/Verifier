@@ -172,7 +172,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const userId = interaction.customId.split("_")[2];
     const isApprove = interaction.customId.includes("approve");
     const reason = interaction.fields.getTextInputValue('reason');
-    const member = await interaction.guild?.members.fetch(userId);
+    const member = await interaction.guild?.members.fetch(userId).catch(() => null);
     
     if (isApprove) {
       if (member) {
@@ -312,7 +312,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           }
         });
       } else if (sub === 'status') {
-        const member = await interaction.guild?.members.fetch(interaction.user.id);
+        const member = await interaction.guild?.members.fetch(interaction.user.id).catch(() => null);
         const hasVerifiedRole = member?.roles.cache.has(VERIFIED_ROLE_ID);
         
         const user = await storage.getUserByDiscordId(interaction.user.id);
@@ -327,7 +327,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           .setTitle("Verification Status")
           .setDescription(isVerified ? "You are verified! Enjoy the server." : "You are not verified yet. Please use the verification channel to get started.")
           .setTimestamp();
-        await interaction.reply({ embeds: [embed], ephemeral: true });
+        await interaction.reply({ embeds: [embed], flags: [64] });
       } else if (sub === 'unlink') {
         await storage.updateUser(interaction.user.id, { isSubscribed: false });
         const member = await interaction.guild?.members.fetch(interaction.user.id);
@@ -338,11 +338,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
           .setTitle("Account Unlinked")
           .setDescription("You have been unverified and your roles have been removed.")
           .setTimestamp();
-        await interaction.reply({ embeds: [embed], ephemeral: true });
+        await interaction.reply({ embeds: [embed], flags: [64] });
       } else if (sub === 'history') {
         const target = interaction.options.getUser('user')!;
         let user = await storage.getUserByDiscordId(target.id);
-        const member = await interaction.guild?.members.fetch(target.id);
+        const member = await interaction.guild?.members.fetch(target.id).catch(() => null);
         const hasVerifiedRole = member?.roles.cache.has(VERIFIED_ROLE_ID);
         const isVerified = hasVerifiedRole || user?.isSubscribed;
 
@@ -371,12 +371,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
             { name: "Chat Streak", value: `${user?.chatStreak || 0} days`, inline: true }
           )
           .setTimestamp();
-        await interaction.reply({ embeds: [embed], ephemeral: true });
+        await interaction.reply({ embeds: [embed], flags: [64] });
       } else if (sub === 'user') {
         if (!interaction.memberPermissions?.has('Administrator')) return interaction.reply({ content: "Staff only.", ephemeral: true });
         const target = interaction.options.getUser('user')!;
         await storage.updateUser(target.id, { isSubscribed: true, verifiedAt: new Date() });
-        const targetMember = await interaction.guild?.members.fetch(target.id);
+        const targetMember = await interaction.guild?.members.fetch(target.id).catch(() => null);
         if (targetMember) {
           await targetMember.roles.add(VERIFIED_ROLE_ID).catch(console.error);
           await targetMember.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
@@ -387,7 +387,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           .setTitle("Staff Verification")
           .setDescription(`Successfully verified <@${target.id}> manually.`)
           .setTimestamp();
-        await interaction.reply({ embeds: [embed], ephemeral: true });
+        await interaction.reply({ embeds: [embed], flags: [64] });
       }
     } else if (interaction.commandName === 'streaks') {
       const user = await storage.getUserByDiscordId(interaction.user.id);
@@ -396,11 +396,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
         .setTitle("Daily Chat Streak")
         .setDescription(`Your current daily chat streak is **${user?.chatStreak || 0}** days! Chat every day to keep it alive.`)
         .setTimestamp();
-      await interaction.reply({ embeds: [embed], ephemeral: true });
+      await interaction.reply({ embeds: [embed], flags: [64] });
     } else if (interaction.commandName === 'easteregg') {
-      const member = await interaction.guild?.members.fetch(interaction.user.id);
-      if (!member?.roles.cache.has(VERIFIED_ROLE_ID)) return interaction.reply({ content: "Verified users only!", ephemeral: true });
-      await interaction.reply({ content: "🥧 You found the secret pie! (Verified Easter Egg)", ephemeral: true });
+      const member = await interaction.guild?.members.fetch(interaction.user.id).catch(() => null);
+      if (!member?.roles.cache.has(VERIFIED_ROLE_ID)) return interaction.reply({ content: "Verified users only!", flags: [64] });
+      await interaction.reply({ content: "🥧 You found the secret pie! (Verified Easter Egg)", flags: [64] });
     }
     return;
   }
@@ -412,7 +412,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const user = await storage.getUserByDiscordId(interaction.user.id);
     
     if (user && user.isSubscribed) {
-      const member = await interaction.guild?.members.fetch(interaction.user.id);
+      const member = await interaction.guild?.members.fetch(interaction.user.id).catch(() => null);
       if (member) {
          await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
          await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
@@ -559,7 +559,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await interaction.showModal(modal);
   } else if (interaction.customId.startsWith("approve_")) {
     const userId = interaction.customId.split("_")[1];
-    const member = await interaction.guild?.members.fetch(userId);
+    const member = await interaction.guild?.members.fetch(userId).catch(() => null);
     if (member) {
       await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
       await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
@@ -578,7 +578,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
   } else if (interaction.customId.startsWith("deny_")) {
     const userId = interaction.customId.split("_")[1];
-    const member = await interaction.guild?.members.fetch(userId);
+    const member = await interaction.guild?.members.fetch(userId).catch(() => null);
     const updateEmbed = new EmbedBuilder()
       .setColor(0xFF0000)
       .setTitle("Request Denied")

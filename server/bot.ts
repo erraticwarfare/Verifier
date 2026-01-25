@@ -218,9 +218,99 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const embed = new EmbedBuilder()
           .setColor(0x3498DB)
           .setTitle("Manual Verification Process")
-          .setDescription("Please upload a clear screenshot showing your subscription.");
+          .setDescription("To proceed with manual verification, please upload a screenshot clearly showing your subscription to **FlogamingGG**.\n\n**Instructions:**\n1. Take a screenshot of your YouTube 'Subscriptions' page or the channel page showing the 'Subscribed' button.\n2. Upload the image in this channel within the next 2 minutes.")
+          .setFooter({ text: "Our staff will review your submission shortly." });
+        
         await interaction.reply({ embeds: [embed], ephemeral: true });
-        // Collector logic would go here, similar to the button one
+
+        const filter = (m: any) => m.author.id === interaction.user.id && m.attachments.size > 0;
+        const collector = interaction.channel?.createMessageCollector({ filter, time: 120000, max: 1 });
+
+        collector?.on('collect', async (m) => {
+          try {
+            const staffChannel = await client.channels.fetch(STAFF_CHANNEL_ID) as TextChannel;
+            if (!staffChannel) {
+              const errorEmbed = new EmbedBuilder()
+                .setColor(0xFF0000)
+                .setTitle("System Error")
+                .setDescription("The staff verification channel could not be found. Please contact an administrator.");
+              await interaction.followUp({ embeds: [errorEmbed], ephemeral: true });
+              return;
+            }
+
+            const screenshot = m.attachments.first()!;
+            if (screenshot.size < 5000) { 
+               const lowResEmbed = new EmbedBuilder()
+                .setColor(0xFF0000)
+                .setTitle("Image Quality Very Low")
+                .setDescription("The uploaded screenshot seems too small to be readable. Please provide a slightly clearer screenshot.");
+              await interaction.followUp({ embeds: [lowResEmbed], ephemeral: true });
+              return;
+            }
+
+            const approveButton = new ButtonBuilder()
+              .setCustomId(`approve_${interaction.user.id}`)
+              .setLabel("Approve")
+              .setStyle(ButtonStyle.Success);
+
+            const approveReasonButton = new ButtonBuilder()
+              .setCustomId(`approve_reason_${interaction.user.id}`)
+              .setLabel("Approve with Reason")
+              .setStyle(ButtonStyle.Success);
+
+            const denyButton = new ButtonBuilder()
+              .setCustomId(`deny_${interaction.user.id}`)
+              .setLabel("Deny")
+              .setStyle(ButtonStyle.Danger);
+
+            const denyReasonButton = new ButtonBuilder()
+              .setCustomId(`deny_reason_${interaction.user.id}`)
+              .setLabel("Deny with Reason")
+              .setStyle(ButtonStyle.Danger);
+
+            const row = new ActionRowBuilder<ButtonBuilder>().addComponents(approveButton, approveReasonButton, denyButton, denyReasonButton);
+
+            const staffEmbed = new EmbedBuilder()
+              .setColor(0xFFFF00)
+              .setTitle("Manual Verification Request")
+              .setAuthor({ name: m.author.tag, iconURL: m.author.displayAvatarURL() })
+              .addFields(
+                { name: "User", value: `<@${m.author.id}>`, inline: true },
+                { name: "ID", value: m.author.id, inline: true },
+                { name: "File Size", value: `${(screenshot.size / 1024).toFixed(2)} KB`, inline: true }
+              )
+              .setDescription("A user has submitted a screenshot for manual subscription verification.")
+              .setImage(screenshot.url)
+              .setTimestamp();
+
+            await staffChannel.send({ embeds: [staffEmbed], components: [row] });
+            
+            const successEmbed = new EmbedBuilder()
+              .setColor(0x00FF00)
+              .setTitle("Submission Received")
+              .setDescription("Your screenshot has been successfully submitted to our staff for review. You will receive a DM once a decision has been made.");
+            
+            await interaction.followUp({ embeds: [successEmbed], ephemeral: true });
+            if (m.deletable) await m.delete().catch(() => {});
+          } catch (error) {
+            console.error(error);
+            const errEmbed = new EmbedBuilder()
+              .setColor(0xFF0000)
+              .setTitle("Error")
+              .setDescription("An unexpected error occurred while processing your request.");
+            await interaction.followUp({ embeds: [errEmbed], ephemeral: true });
+          }
+        });
+
+        collector?.on('end', (collected, reason) => {
+          if (reason === 'time' && collected.size === 0) {
+            const timeoutEmbed = new EmbedBuilder()
+              .setColor(0xFFA500)
+              .setTitle("Request Timed Out")
+              .setDescription("You did not upload a screenshot in time. Please use the command again if you still wish to proceed.");
+            interaction.followUp({ embeds: [timeoutEmbed], ephemeral: true }).catch(() => {});
+          }
+        });
       } else if (sub === 'status') {
         const member = await interaction.guild?.members.fetch(interaction.user.id);
         const hasVerifiedRole = member?.roles.cache.has(VERIFIED_ROLE_ID);

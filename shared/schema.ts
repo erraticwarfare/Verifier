@@ -8,6 +8,8 @@ export const users = pgTable("users", {
   youtubeChannelId: text("youtube_channel_id"),
   isSubscribed: boolean("is_subscribed").default(false),
   verifiedAt: timestamp("verified_at"),
+  chatStreak: serial("chat_streak").default(0),
+  lastChatAt: timestamp("last_chat_at"),
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, verifiedAt: true });

@@ -1,5 +1,8 @@
-import { Client, GatewayIntentBits, Partials, Events, ButtonBuilder, ActionRowBuilder, ButtonStyle, EmbedBuilder, TextChannel } from "discord.js";
+import { Client, GatewayIntentBits, Partials, Events, ButtonBuilder, ActionRowBuilder, ButtonStyle, EmbedBuilder, TextChannel, ModalBuilder, TextInputBuilder, TextInputStyle, SlashCommandBuilder, REST, Routes } from "discord.js";
 import { storage } from "./storage";
+import { users } from "@shared/schema";
+import { db } from "./db";
+import { eq, sql } from "drizzle-orm";
 
 if (!process.env.DISCORD_TOKEN) {
   console.warn("DISCORD_TOKEN is not set. Bot will not start.");
@@ -18,12 +21,39 @@ export const client = new Client({
 const VERIFIED_ROLE_ID = "1194335353381867541";
 const UNVERIFIED_ROLE_ID = "1287746149029118034";
 const NOTIFICATION_CHANNEL_ID = "1396482587635224636";
+const WELCOME_CHANNEL_ID = "1396482577769959504";
 const STAFF_CHANNEL_ID = "1396482676269252638";
 const TARGET_CHANNEL_HANDLE = "FlogamingGG";
 const TARGET_CHANNEL_URL = "https://www.youtube.com/@flogaminggg";
 
-client.once(Events.ClientReady, (c) => {
+client.once(Events.ClientReady, async (c) => {
   console.log(`Ready! Logged in as ${c.user.tag}`);
+  
+  // Register Slash Commands
+  const commands = [
+    new SlashCommandBuilder()
+      .setName('verify')
+      .setDescription('Verification commands')
+      .addSubcommand(sub => sub.setName('manual').setDescription('Trigger manual verification flow'))
+      .addSubcommand(sub => sub.setName('status').setDescription('Check your verification status'))
+      .addSubcommand(sub => sub.setName('unlink').setDescription('Unverify yourself (removes verified role)'))
+      .addSubcommand(sub => sub.setName('history').setDescription('Staff: Check a user\'s verification history').addUserOption(opt => opt.setName('user').setDescription('The user to check').setRequired(true)))
+      .addSubcommand(sub => sub.setName('user').setDescription('Staff: Verify a user manually').addUserOption(opt => opt.setName('user').setDescription('The user to verify').setRequired(true))),
+    new SlashCommandBuilder()
+      .setName('streaks')
+      .setDescription('View your chat streaks'),
+    new SlashCommandBuilder()
+      .setName('easteregg')
+      .setDescription('A verified-only secret command')
+  ].map(command => command.toJSON());
+
+  const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN!);
+  try {
+    await rest.put(Routes.applicationCommands(c.user.id), { body: commands });
+    console.log('Successfully registered slash commands.');
+  } catch (error) {
+    console.error(error);
+  }
 });
 
 export async function sendVerificationMessage(): Promise<string> {
@@ -66,6 +96,24 @@ export async function sendVerificationMessage(): Promise<string> {
 
 // Message Protection & Deployment Command
 client.on(Events.MessageCreate, async (message) => {
+  if (message.author.bot || !message.guild) return;
+
+  // Streak tracking
+  await db.update(users)
+    .set({ 
+      chatStreak: sql`chat_streak + 1`,
+      lastChatAt: new Date()
+    })
+    .where(eq(users.discordId, message.author.id))
+    .catch(async () => {
+      // Create user if not exists
+      await storage.createUser({
+        discordId: message.author.id,
+        isSubscribed: false,
+        chatStreak: 1
+      });
+    });
+
   // Delete non-bot messages in verification channel to keep it clean
   if (message.channelId === NOTIFICATION_CHANNEL_ID && !message.author.bot) {
     // We allow the message to exist for a split second so collectors can pick it up
@@ -87,8 +135,87 @@ client.on(Events.MessageCreate, async (message) => {
   }
 });
 
-// Button Interaction
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isModalSubmit()) {
+    const userId = interaction.customId.split("_")[2];
+    const isApprove = interaction.customId.includes("approve");
+    const reason = interaction.fields.getTextInputValue('reason');
+    const member = await interaction.guild?.members.fetch(userId);
+    
+    if (isApprove) {
+      if (member) {
+        await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
+        await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
+        await storage.updateUser(userId, { isSubscribed: true, verifiedAt: new Date() });
+        const dmEmbed = new EmbedBuilder()
+          .setColor(0x00FF00)
+          .setTitle("Verified!")
+          .setDescription(`Your request was approved. Reason: ${reason}`);
+        await member.send({ embeds: [dmEmbed] }).catch(() => {});
+      }
+      await interaction.reply({ content: `Approved <@${userId}> with reason: ${reason}` });
+    } else {
+      if (member) {
+        const dmEmbed = new EmbedBuilder()
+          .setColor(0xFF0000)
+          .setTitle("Denied")
+          .setDescription(`Your request was denied. Reason: ${reason}`);
+        await member.send({ embeds: [dmEmbed] }).catch(() => {});
+      }
+      await interaction.reply({ content: `Denied <@${userId}> with reason: ${reason}` });
+    }
+    return;
+  }
+
+  if (interaction.isChatInputCommand()) {
+    if (interaction.commandName === 'verify') {
+      const sub = interaction.options.getSubcommand();
+      if (sub === 'manual') {
+        const embed = new EmbedBuilder()
+          .setColor(0x3498DB)
+          .setTitle("Manual Verification Process")
+          .setDescription("Please upload a clear screenshot showing your subscription.");
+        await interaction.reply({ embeds: [embed], ephemeral: true });
+        // Collector logic would go here, similar to the button one
+      } else if (sub === 'status') {
+        const user = await storage.getUserByDiscordId(interaction.user.id);
+        const embed = new EmbedBuilder()
+          .setColor(user?.isSubscribed ? 0x00FF00 : 0xFF0000)
+          .setTitle("Verification Status")
+          .setDescription(user?.isSubscribed ? "You are verified!" : "You are not verified yet.");
+        await interaction.reply({ embeds: [embed], ephemeral: true });
+      } else if (sub === 'unlink') {
+        await storage.updateUser(interaction.user.id, { isSubscribed: false });
+        const member = await interaction.guild?.members.fetch(interaction.user.id);
+        if (member) await member.roles.remove(VERIFIED_ROLE_ID).catch(console.error);
+        await interaction.reply({ content: "You have been unverified.", ephemeral: true });
+      } else if (sub === 'history') {
+        if (!interaction.memberPermissions?.has('Administrator')) return interaction.reply({ content: "Staff only.", ephemeral: true });
+        const target = interaction.options.getUser('user')!;
+        const user = await storage.getUserByDiscordId(target.id);
+        await interaction.reply({ content: `History for <@${target.id}>: ${user?.isSubscribed ? 'Verified' : 'Unverified'}. Last verification: ${user?.verifiedAt || 'Never'}`, ephemeral: true });
+      } else if (sub === 'user') {
+        if (!interaction.memberPermissions?.has('Administrator')) return interaction.reply({ content: "Staff only.", ephemeral: true });
+        const target = interaction.options.getUser('user')!;
+        await storage.updateUser(target.id, { isSubscribed: true, verifiedAt: new Date() });
+        const targetMember = await interaction.guild?.members.fetch(target.id);
+        if (targetMember) {
+          await targetMember.roles.add(VERIFIED_ROLE_ID).catch(console.error);
+          await targetMember.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
+        }
+        await interaction.reply({ content: `Successfully verified <@${target.id}>.`, ephemeral: true });
+      }
+    } else if (interaction.commandName === 'streaks') {
+      const user = await storage.getUserByDiscordId(interaction.user.id);
+      await interaction.reply({ content: `Your chat streak: ${user?.chatStreak || 0} messages!`, ephemeral: true });
+    } else if (interaction.commandName === 'easteregg') {
+      const member = await interaction.guild?.members.fetch(interaction.user.id);
+      if (!member?.roles.cache.has(VERIFIED_ROLE_ID)) return interaction.reply({ content: "Verified users only!", ephemeral: true });
+      await interaction.reply({ content: "🥧 You found the secret pie! (Verified Easter Egg)", ephemeral: true });
+    }
+    return;
+  }
+
   if (!interaction.isButton()) return;
 
   if (interaction.customId === "check_subscription") {
@@ -146,19 +273,37 @@ client.on(Events.InteractionCreate, async (interaction) => {
           return;
         }
 
-        const screenshot = m.attachments.first()?.url;
+        const screenshot = m.attachments.first()!;
+        if (screenshot.size < 50000) { // Small file size check (approx < 50KB)
+           const lowResEmbed = new EmbedBuilder()
+            .setColor(0xFF0000)
+            .setTitle("Image Quality Low")
+            .setDescription("The uploaded screenshot seems too small or low quality. Please provide a clear, high-resolution screenshot.");
+          await interaction.followUp({ embeds: [lowResEmbed], ephemeral: true });
+          return;
+        }
 
         const approveButton = new ButtonBuilder()
           .setCustomId(`approve_${interaction.user.id}`)
-          .setLabel("Approve & Grant Role")
+          .setLabel("Approve")
+          .setStyle(ButtonStyle.Success);
+
+        const approveReasonButton = new ButtonBuilder()
+          .setCustomId(`approve_reason_${interaction.user.id}`)
+          .setLabel("Approve with Reason")
           .setStyle(ButtonStyle.Success);
 
         const denyButton = new ButtonBuilder()
           .setCustomId(`deny_${interaction.user.id}`)
-          .setLabel("Deny Request")
+          .setLabel("Deny")
           .setStyle(ButtonStyle.Danger);
 
-        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(approveButton, denyButton);
+        const denyReasonButton = new ButtonBuilder()
+          .setCustomId(`deny_reason_${interaction.user.id}`)
+          .setLabel("Deny with Reason")
+          .setStyle(ButtonStyle.Danger);
+
+        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(approveButton, approveReasonButton, denyButton, denyReasonButton);
 
         const staffEmbed = new EmbedBuilder()
           .setColor(0xFFFF00)
@@ -166,10 +311,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
           .setAuthor({ name: m.author.tag, iconURL: m.author.displayAvatarURL() })
           .addFields(
             { name: "User", value: `<@${m.author.id}>`, inline: true },
-            { name: "ID", value: m.author.id, inline: true }
+            { name: "ID", value: m.author.id, inline: true },
+            { name: "File Size", value: `${(screenshot.size / 1024).toFixed(2)} KB`, inline: true }
           )
           .setDescription("A user has submitted a screenshot for manual subscription verification.")
-          .setImage(screenshot || null)
+          .setImage(screenshot.url)
           .setTimestamp();
 
         await staffChannel.send({ embeds: [staffEmbed], components: [row] });
@@ -200,12 +346,35 @@ client.on(Events.InteractionCreate, async (interaction) => {
         interaction.followUp({ embeds: [timeoutEmbed], ephemeral: true }).catch(() => {});
       }
     });
+  } else if (interaction.customId.startsWith("approve_reason_")) {
+    const userId = interaction.customId.split("_")[2];
+    const modal = new ModalBuilder()
+      .setCustomId(`modal_approve_${userId}`)
+      .setTitle('Approval Reason');
+    const reasonInput = new TextInputBuilder()
+      .setCustomId('reason')
+      .setLabel("Reason for approval")
+      .setStyle(TextInputStyle.Paragraph);
+    modal.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(reasonInput));
+    await interaction.showModal(modal);
+  } else if (interaction.customId.startsWith("deny_reason_")) {
+    const userId = interaction.customId.split("_")[2];
+    const modal = new ModalBuilder()
+      .setCustomId(`modal_deny_${userId}`)
+      .setTitle('Denial Reason');
+    const reasonInput = new TextInputBuilder()
+      .setCustomId('reason')
+      .setLabel("Reason for denial")
+      .setStyle(TextInputStyle.Paragraph);
+    modal.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(reasonInput));
+    await interaction.showModal(modal);
   } else if (interaction.customId.startsWith("approve_")) {
     const userId = interaction.customId.split("_")[1];
     const member = await interaction.guild?.members.fetch(userId);
     if (member) {
       await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
       await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
+      await storage.updateUser(userId, { isSubscribed: true, verifiedAt: new Date() });
       const updateEmbed = new EmbedBuilder()
         .setColor(0x00FF00)
         .setTitle("Request Approved")
@@ -250,7 +419,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
       .setThumbnail(member.user.displayAvatarURL())
       .setFooter({ text: "Subscription Verification Required" });
     
-    const channel = await client.channels.fetch(NOTIFICATION_CHANNEL_ID) as TextChannel;
+    const channel = await client.channels.fetch(WELCOME_CHANNEL_ID) as TextChannel;
     if (channel) {
       await channel.send({ content: `<@${member.id}>`, embeds: [welcomeEmbed] });
     }

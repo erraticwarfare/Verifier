@@ -148,6 +148,9 @@ client.on(Events.MessageCreate, async (message) => {
 
   // Delete non-bot messages in verification channel to keep it clean
   if (message.channelId === NOTIFICATION_CHANNEL_ID && !message.author.bot) {
+    // Role 1194332375212101703 is allowed to chat in the verification channel
+    if (message.member?.roles.cache.has("1194332375212101703")) return;
+
     // We allow the message to exist for a split second so collectors can pick it up
     // but we generally want to delete it immediately.
     setTimeout(() => {

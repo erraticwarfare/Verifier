@@ -251,10 +251,25 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await interaction.reply({ embeds: [embed], ephemeral: true });
       } else if (sub === 'history') {
         const target = interaction.options.getUser('user')!;
-        const user = await storage.getUserByDiscordId(target.id);
+        let user = await storage.getUserByDiscordId(target.id);
         const member = await interaction.guild?.members.fetch(target.id);
         const hasVerifiedRole = member?.roles.cache.has(VERIFIED_ROLE_ID);
         const isVerified = hasVerifiedRole || user?.isSubscribed;
+
+        // Auto-sync if they have the role but aren't in DB or marked as subscribed
+        if (isVerified && (!user || !user.isSubscribed)) {
+          user = await storage.updateUser(target.id, { 
+            isSubscribed: true, 
+            verifiedAt: user?.verifiedAt || new Date() 
+          });
+          if (!user) {
+            user = await storage.createUser({
+              discordId: target.id,
+              isSubscribed: true,
+              verifiedAt: new Date()
+            });
+          }
+        }
 
         const embed = new EmbedBuilder()
           .setColor(0x3498DB)

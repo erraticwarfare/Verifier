@@ -99,20 +99,52 @@ client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot || !message.guild) return;
 
   // Streak tracking
-  await db.update(users)
-    .set({ 
-      chatStreak: sql`chat_streak + 1`,
-      lastChatAt: new Date()
-    })
-    .where(eq(users.discordId, message.author.id))
-    .catch(async () => {
-      // Create user if not exists
-      await storage.createUser({
-        discordId: message.author.id,
-        isSubscribed: false,
-        chatStreak: 1
+  const user = await storage.getUserByDiscordId(message.author.id);
+  const now = new Date();
+  const lastChat = user?.lastChatAt;
+  
+  let shouldUpdateStreak = false;
+  let newStreak = (user?.chatStreak || 0);
+
+  if (!lastChat) {
+    shouldUpdateStreak = true;
+    newStreak = 1;
+  } else {
+    const lastDate = new Date(lastChat).setHours(0, 0, 0, 0);
+    const currentDate = new Date(now).setHours(0, 0, 0, 0);
+    const diffDays = Math.floor((currentDate - lastDate) / (1000 * 60 * 60 * 24));
+
+    if (diffDays === 1) {
+      shouldUpdateStreak = true;
+      newStreak += 1;
+    } else if (diffDays > 1) {
+      shouldUpdateStreak = true;
+      newStreak = 1;
+    }
+  }
+
+  if (shouldUpdateStreak || !user) {
+    await db.update(users)
+      .set({ 
+        chatStreak: newStreak,
+        lastChatAt: now
+      })
+      .where(eq(users.discordId, message.author.id))
+      .catch(async () => {
+        await storage.createUser({
+          discordId: message.author.id,
+          isSubscribed: false,
+          chatStreak: newStreak,
+          lastChatAt: now
+        });
       });
-    });
+  } else {
+    // Just update lastChatAt to keep it fresh within the same day
+    await db.update(users)
+      .set({ lastChatAt: now })
+      .where(eq(users.discordId, message.author.id))
+      .catch(() => {});
+  }
 
   // Delete non-bot messages in verification channel to keep it clean
   if (message.channelId === NOTIFICATION_CHANNEL_ID && !message.author.bot) {
@@ -218,18 +250,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
           .setTimestamp();
         await interaction.reply({ embeds: [embed], ephemeral: true });
       } else if (sub === 'history') {
-        if (!interaction.memberPermissions?.has('Administrator')) return interaction.reply({ content: "Staff only.", ephemeral: true });
         const target = interaction.options.getUser('user')!;
         const user = await storage.getUserByDiscordId(target.id);
-        
+        const member = await interaction.guild?.members.fetch(target.id);
+        const hasVerifiedRole = member?.roles.cache.has(VERIFIED_ROLE_ID);
+        const isVerified = hasVerifiedRole || user?.isSubscribed;
+
         const embed = new EmbedBuilder()
           .setColor(0x3498DB)
           .setTitle("User Verification History")
           .setAuthor({ name: target.tag, iconURL: target.displayAvatarURL() })
           .addFields(
-            { name: "Status", value: user?.isSubscribed ? "✅ Verified" : "❌ Unverified", inline: true },
+            { name: "Status", value: isVerified ? "✅ Verified" : "❌ Unverified", inline: true },
             { name: "Verified At", value: user?.verifiedAt ? user.verifiedAt.toLocaleString() : "Never", inline: true },
-            { name: "Chat Streak", value: `${user?.chatStreak || 0} messages`, inline: true }
+            { name: "Chat Streak", value: `${user?.chatStreak || 0} days`, inline: true }
           )
           .setTimestamp();
         await interaction.reply({ embeds: [embed], ephemeral: true });
@@ -254,8 +288,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const user = await storage.getUserByDiscordId(interaction.user.id);
       const embed = new EmbedBuilder()
         .setColor(0x9B59B6)
-        .setTitle("Chat Streaks")
-        .setDescription(`Your current chat streak is **${user?.chatStreak || 0}** messages! Keep it up!`)
+        .setTitle("Daily Chat Streak")
+        .setDescription(`Your current daily chat streak is **${user?.chatStreak || 0}** days! Chat every day to keep it alive.`)
         .setTimestamp();
       await interaction.reply({ embeds: [embed], ephemeral: true });
     } else if (interaction.commandName === 'easteregg') {

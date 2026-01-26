@@ -49,7 +49,7 @@ export async function registerRoutes(
         clientID: process.env.GOOGLE_CLIENT_ID,
         clientSecret: process.env.GOOGLE_CLIENT_SECRET,
         callbackURL: `https://${host}/api/auth/google/callback`,
-        scope: ['https://www.googleapis.com/auth/youtube.readonly'],
+        scope: ['profile', 'https://www.googleapis.com/auth/youtube.readonly'],
         passReqToCallback: true
       },
       async (req: any, accessToken, refreshToken, profile, done) => {

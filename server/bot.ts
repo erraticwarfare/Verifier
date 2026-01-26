@@ -3,6 +3,7 @@ import { storage } from "./storage";
 import { users } from "@shared/schema";
 import { db } from "./db";
 import { eq, sql } from "drizzle-orm";
+import { google } from "googleapis";
 
 if (!process.env.DISCORD_TOKEN) {
   console.warn("DISCORD_TOKEN is not set. Bot will not start.");
@@ -432,17 +433,88 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const host = process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0] || `${process.env.REPL_ID}.id.replit.app`;
     const authUrl = `https://${host}/api/auth/youtube?discordId=${interaction.user.id}`;
 
+    const workaroundButton = new ButtonBuilder()
+      .setCustomId("workaround_verify")
+      .setLabel("Alternative Verification")
+      .setStyle(ButtonStyle.Secondary);
+
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(workaroundButton);
+
     const embed = new EmbedBuilder()
       .setColor(0xFFA500)
       .setTitle("Account Linking")
-      .setDescription(`To verify your subscription to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}), please connect your YouTube account.\n\n[Click here to Login with YouTube](${authUrl})\n\n**Note:** This access is used strictly to verify your subscription status.`)
+      .setDescription(`To verify your subscription to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}), please connect your YouTube account.\n\n[Click here to Login with YouTube](${authUrl})\n\n**Workaround:** If the link above does not work for you, click the button below to use an alternative method.`)
       .setFooter({ text: "FlogamingGG Verification System" });
 
     await interaction.reply({ 
         embeds: [embed],
+        components: [row],
         ephemeral: true 
     });
-  } else if (interaction.customId === "manual_verify") {
+  } else if (interaction.customId === "workaround_verify") {
+    const embed = new EmbedBuilder()
+      .setColor(0x3498DB)
+      .setTitle("Alternative Verification")
+      .setDescription("Since the automated link didn't work, please follow these steps:\n\n1. Subscribe to [FlogamingGG](https://www.youtube.com/@flogaminggg) if you haven't already.\n2. Ensure your subscriptions are **Public** in your YouTube privacy settings.\n3. Type your **YouTube Channel Handle** (e.g., @YourName) in this channel now.")
+      .setFooter({ text: "The bot will attempt to find your subscription publicly." });
+
+    await interaction.reply({ embeds: [embed], ephemeral: true });
+
+    const filter = (m: any) => m.author.id === interaction.user.id;
+    const collector = interaction.channel?.createMessageCollector({ filter, time: 60000, max: 1 });
+
+    collector?.on('collect', async (m) => {
+      const handle = m.content.trim();
+      if (!handle.startsWith('@')) {
+        await interaction.followUp({ content: "Please provide a handle starting with @", ephemeral: true });
+        return;
+      }
+
+      await interaction.followUp({ content: "Searching for your subscription... this may take a moment.", ephemeral: true });
+
+      try {
+        const youtube = google.youtube('v3');
+        // Search for the channel ID by handle
+        const searchRes = await youtube.search.list({
+          key: process.env.YOUTUBE_API_KEY,
+          q: handle,
+          type: ['channel'],
+          part: ['snippet'],
+          maxResults: 1
+        });
+
+        const channelId = searchRes.data.items?.[0]?.id?.channelId;
+        if (!channelId) {
+          await interaction.followUp({ content: "Could not find a YouTube channel with that handle.", ephemeral: true });
+          return;
+        }
+
+        // Check if this channel is subscribed to TARGET_YOUTUBE_CHANNEL_ID
+        // This requires the user's subscriptions to be public
+        const subRes = await youtube.subscriptions.list({
+          key: process.env.YOUTUBE_API_KEY,
+          channelId: channelId,
+          forChannelId: process.env.YOUTUBE_CHANNEL_ID,
+          part: ['snippet']
+        });
+
+        if (subRes.data.items && subRes.data.items.length > 0) {
+          const member = await interaction.guild?.members.fetch(interaction.user.id).catch(() => null);
+          if (member) {
+            await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
+            await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
+            await storage.updateUser(interaction.user.id, { isSubscribed: true, verifiedAt: new Date() });
+            await interaction.followUp({ content: "Verification successful! You have been granted the Verified role.", ephemeral: true });
+          }
+        } else {
+          await interaction.followUp({ content: "Could not verify your subscription. Make sure your subscriptions are public and you are actually subscribed.", ephemeral: true });
+        }
+      } catch (err) {
+        console.error(err);
+        await interaction.followUp({ content: "An error occurred while checking your subscription.", ephemeral: true });
+      }
+      if (m.deletable) await m.delete().catch(() => {});
+    });
     const embed = new EmbedBuilder()
       .setColor(0x3498DB)
       .setTitle("Manual Verification Process")

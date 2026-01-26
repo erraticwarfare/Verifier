@@ -134,6 +134,7 @@ client.on(Events.MessageCreate, async (message) => {
       .catch(async () => {
         await storage.createUser({
           discordId: message.author.id,
+          youtubeChannelId: null,
           isSubscribed: false,
           chatStreak: newStreak,
           lastChatAt: now
@@ -320,7 +321,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const hasVerifiedRole = member?.roles.cache.has(VERIFIED_ROLE_ID);
         
         const user = await storage.getUserByDiscordId(interaction.user.id);
-        const isVerified = hasVerifiedRole || user?.isSubscribed;
+        const isVerified = !!hasVerifiedRole || !!user?.isSubscribed;
 
         if (isVerified && !user?.isSubscribed) {
           await storage.updateUser(interaction.user.id, { isSubscribed: true, verifiedAt: new Date() });
@@ -378,7 +379,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           .setTimestamp();
         await interaction.reply({ embeds: [embed], flags: [64] });
       } else if (sub === 'user') {
-        if (!interaction.memberPermissions?.has('Administrator')) return interaction.reply({ content: "Staff only.", ephemeral: true });
+        if (!interaction.memberPermissions?.has('Administrator')) return interaction.reply({ content: "Staff only.", flags: [64] });
         const target = interaction.options.getUser('user')!;
         await storage.updateUser(target.id, { isSubscribed: true, verifiedAt: new Date() });
         const targetMember = await interaction.guild?.members.fetch(target.id).catch(() => null);
@@ -413,7 +414,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isButton()) return;
 
   if (interaction.customId === "check_subscription") {
-    // 1. Check if we already know they are subscribed (DB)
     const user = await storage.getUserByDiscordId(interaction.user.id);
     
     if (user && user.isSubscribed) {
@@ -452,18 +452,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
         ephemeral: true 
     });
   } else if (interaction.customId === "workaround_verify") {
-    const embed = new EmbedBuilder()
+    const workaroundEmbed = new EmbedBuilder()
       .setColor(0x3498DB)
       .setTitle("Alternative Verification")
       .setDescription("Since the automated link didn't work, please follow these steps:\n\n1. Subscribe to [FlogamingGG](https://www.youtube.com/@flogaminggg) if you haven't already.\n2. Ensure your subscriptions are **Public** in your YouTube privacy settings.\n3. Type your **YouTube Channel Handle** (e.g., @YourName) in this channel now.")
       .setFooter({ text: "The bot will attempt to find your subscription publicly." });
 
-    await interaction.reply({ embeds: [embed], ephemeral: true });
+    await interaction.reply({ embeds: [workaroundEmbed], ephemeral: true });
 
-    const filter = (m: any) => m.author.id === interaction.user.id;
-    const collector = interaction.channel?.createMessageCollector({ filter, time: 60000, max: 1 });
+    const workaroundFilter = (m: any) => m.author.id === interaction.user.id;
+    const workaroundCollector = interaction.channel?.createMessageCollector({ filter: workaroundFilter, time: 60000, max: 1 });
 
-    collector?.on('collect', async (m) => {
+    workaroundCollector?.on('collect', async (m) => {
       const handle = m.content.trim();
       if (!handle.startsWith('@')) {
         await interaction.followUp({ content: "Please provide a handle starting with @", ephemeral: true });
@@ -474,7 +474,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       try {
         const youtube = google.youtube('v3');
-        // Search for the channel ID by handle
         const searchRes = await youtube.search.list({
           key: process.env.YOUTUBE_API_KEY,
           q: handle,
@@ -489,8 +488,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
           return;
         }
 
-        // Check if this channel is subscribed to TARGET_YOUTUBE_CHANNEL_ID
-        // This requires the user's subscriptions to be public
         const subRes = await youtube.subscriptions.list({
           key: process.env.YOUTUBE_API_KEY,
           channelId: channelId,
@@ -515,18 +512,19 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
       if (m.deletable) await m.delete().catch(() => {});
     });
-    const embed = new EmbedBuilder()
+  } else if (interaction.customId === "manual_verify") {
+    const manualEmbed = new EmbedBuilder()
       .setColor(0x3498DB)
       .setTitle("Manual Verification Process")
       .setDescription("To proceed with manual verification, please upload a screenshot clearly showing your subscription to **FlogamingGG**.\n\n**Instructions:**\n1. Take a screenshot of your YouTube 'Subscriptions' page or the channel page showing the 'Subscribed' button.\n2. Upload the image in this channel within the next 2 minutes.")
       .setFooter({ text: "Our staff will review your submission shortly." });
     
-    await interaction.reply({ embeds: [embed], ephemeral: true });
+    await interaction.reply({ embeds: [manualEmbed], ephemeral: true });
 
-    const filter = (m: any) => m.author.id === interaction.user.id && m.attachments.size > 0;
-    const collector = interaction.channel?.createMessageCollector({ filter, time: 120000, max: 1 });
+    const manualFilter = (m: any) => m.author.id === interaction.user.id && m.attachments.size > 0;
+    const manualCollector = interaction.channel?.createMessageCollector({ filter: manualFilter, time: 120000, max: 1 });
 
-    collector?.on('collect', async (m) => {
+    manualCollector?.on('collect', async (m) => {
       try {
         const staffChannel = await client.channels.fetch(STAFF_CHANNEL_ID) as TextChannel;
         if (!staffChannel) {
@@ -539,7 +537,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
 
         const screenshot = m.attachments.first()!;
-        if (screenshot.size < 5000) { // Reduced from 50KB to 5KB
+        if (screenshot.size < 5000) { 
            const lowResEmbed = new EmbedBuilder()
             .setColor(0xFF0000)
             .setTitle("Image Quality Very Low")
@@ -602,7 +600,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
     });
 
-    collector?.on('end', (collected, reason) => {
+    manualCollector?.on('end', (collected, reason) => {
       if (reason === 'time' && collected.size === 0) {
         const timeoutEmbed = new EmbedBuilder()
           .setColor(0xFFA500)

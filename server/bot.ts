@@ -443,7 +443,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const embed = new EmbedBuilder()
       .setColor(0xFFA500)
       .setTitle("Account Linking")
-      .setDescription(`To verify your subscription to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}), please connect your YouTube account.\n\n[Click here to Login with YouTube](${authUrl})\n\n**Workaround:** If the link above does not work for you, click the button below to use an alternative method.`)
+      .setDescription(`To verify your subscription to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}), please connect your YouTube account.\n\n[Click here to Login with YouTube](${authUrl})\n\n**⚠️ Note:** You may see a "Google hasn't verified this app" warning. This is expected as the bot is in development. Click **"Advanced"** and then **"Go to flogaming-bot (unsafe)"** to proceed.\n\n**Workaround:** If the link above does not work for you, click the button below to use an alternative method.`)
       .setFooter({ text: "FlogamingGG Verification System" });
 
     await interaction.reply({ 

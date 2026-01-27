@@ -174,23 +174,27 @@ client.on(Events.MessageCreate, async (message) => {
       .setFooter({ text: "Official FlogamingGG Verification System" })
       .setTimestamp();
 
-    // Standard messages do not support true ephemeral replies in Discord.
     // To achieve a truly private menu that doesn't clutter, we use an interaction-based approach.
-    // Since this is a MessageCreate event, we will send a private DM or just let the channel be chattable.
-    // The user wants messages to be permanent and the menu to be private.
-    // Best way: Use a slash command or a button that is already there.
-    // However, per request "Make it ephemeral", we'll try to DM the user the menu so it's private.
+    // However, for standard messages, there is NO way to reply ephemerally.
+    // Ephemeral messages are strictly restricted to Interactions (Slash Commands, Buttons, Select Menus).
+    //
+    // The only way to provide an ephemeral response in the channel itself is for the user 
+    // to interact with a button or slash command. 
+    //
+    // As a workaround, we will send a message with a "Start Verification" button.
+    // When the user clicks that button, the bot will reply with the TRUE ephemeral menu.
     
-    try {
-      await message.author.send({ 
-        embeds: [embed], 
-        components: [row]
-      });
-      // We don't delete the message anymore as requested "Dont clean them up"
-    } catch (e) {
-      // If DMs are closed, we could fallback to a public message, but user wants it ephemeral.
-      // For now, let's stick to DM for true privacy.
-    }
+    const startButton = new ButtonBuilder()
+      .setCustomId("trigger_verification_menu")
+      .setLabel("Click to Verify")
+      .setStyle(ButtonStyle.Success);
+
+    const triggerRow = new ActionRowBuilder<ButtonBuilder>().addComponents(startButton);
+
+    await message.reply({ 
+      content: `Hello <@${message.author.id}>! Click the button below to start your verification privately.`,
+      components: [triggerRow]
+    }).catch(() => {});
     return;
   }
 
@@ -445,6 +449,35 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 
   if (!interaction.isButton()) return;
+
+  if (interaction.customId === "trigger_verification_menu") {
+    const verifyButton = new ButtonBuilder()
+      .setCustomId("check_subscription")
+      .setLabel("Verify Subscription")
+      .setStyle(ButtonStyle.Primary);
+
+    const manualButton = new ButtonBuilder()
+      .setCustomId("manual_verify")
+      .setLabel("Manual Verification")
+      .setStyle(ButtonStyle.Secondary);
+
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(verifyButton, manualButton);
+
+    const embed = new EmbedBuilder()
+      .setColor(0x0099FF)
+      .setTitle("FlogamingGG Verification")
+      .setDescription(`Welcome! To access the full server and get your Verified role, please verify that you are subscribed to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}).\n\n**Automated Verification:** Click the button below to link your YouTube account.\n**Manual Verification:** If you prefer, click the manual button to upload a screenshot for staff review.\n\n*Warning: Automated verification will use your YouTube account to verify your subscription status.*`)
+      .setThumbnail("https://www.youtube.com/s/desktop/28214371/img/favicon_144x144.png")
+      .setFooter({ text: "Official FlogamingGG Verification System" })
+      .setTimestamp();
+
+    await interaction.reply({
+      embeds: [embed],
+      components: [row],
+      ephemeral: true
+    });
+    return;
+  }
 
   if (interaction.customId === "check_subscription") {
     const user = await storage.getUserByDiscordId(interaction.user.id);

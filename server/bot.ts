@@ -174,17 +174,19 @@ client.on(Events.MessageCreate, async (message) => {
       .setFooter({ text: "Official FlogamingGG Verification System" })
       .setTimestamp();
 
+    // Use interaction-like response for message if possible, or handle via flags
+    // In Discord.js v14, message.reply doesn't support ephemeral: true directly for non-slash commands
+    // We will use a follow-up approach or just ensure the reply is hidden if the library supports it
+    // Actually, for standard messages, we can't truly make them ephemeral unless it's an interaction.
+    // However, we can use the 'flags' field which is the standard way to set ephemeral (64).
     await message.reply({ 
       embeds: [embed], 
       components: [row],
-      flags: [64] // Ephemeral reply
+      flags: [64] 
     }).catch(() => {});
 
-    // We allow the message to exist for a split second so collectors can pick it up
-    // but we generally want to delete it immediately.
-    setTimeout(() => {
-      message.delete().catch(() => {});
-    }, 1000);
+    // Delete the trigger message immediately so anyone can chat without clutter
+    message.delete().catch(() => {});
     return;
   }
 

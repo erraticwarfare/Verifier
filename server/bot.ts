@@ -153,6 +153,33 @@ client.on(Events.MessageCreate, async (message) => {
     // Role 1194332375212101703 is allowed to chat in the verification channel
     if (message.member?.roles.cache.has("1194332375212101703")) return;
 
+    // Send the ephemeral verification message (like !pie)
+    const verifyButton = new ButtonBuilder()
+      .setCustomId("check_subscription")
+      .setLabel("Verify Subscription")
+      .setStyle(ButtonStyle.Primary);
+
+    const manualButton = new ButtonBuilder()
+      .setCustomId("manual_verify")
+      .setLabel("Manual Verification")
+      .setStyle(ButtonStyle.Secondary);
+
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(verifyButton, manualButton);
+
+    const embed = new EmbedBuilder()
+      .setColor(0x0099FF)
+      .setTitle("FlogamingGG Verification")
+      .setDescription(`Welcome! To access the full server and get your Verified role, please verify that you are subscribed to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}).\n\n**Automated Verification:** Click the button below to link your YouTube account.\n**Manual Verification:** If you prefer, click the manual button to upload a screenshot for staff review.\n\n*Warning: Automated verification will use your YouTube account to verify your subscription status.*`)
+      .setThumbnail("https://www.youtube.com/s/desktop/28214371/img/favicon_144x144.png")
+      .setFooter({ text: "Official FlogamingGG Verification System" })
+      .setTimestamp();
+
+    await message.reply({ 
+      embeds: [embed], 
+      components: [row],
+      flags: [64] // Ephemeral reply
+    }).catch(() => {});
+
     // We allow the message to exist for a split second so collectors can pick it up
     // but we generally want to delete it immediately.
     setTimeout(() => {

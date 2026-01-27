@@ -174,26 +174,30 @@ client.on(Events.MessageCreate, async (message) => {
       .setFooter({ text: "Official FlogamingGG Verification System" })
       .setTimestamp();
 
-    // To achieve a truly private menu that doesn't clutter, we use an interaction-based approach.
-    // However, for standard messages, there is NO way to reply ephemerally.
-    // Ephemeral messages are strictly restricted to Interactions (Slash Commands, Buttons, Select Menus).
-    //
-    // The only way to provide an ephemeral response in the channel itself is for the user 
-    // to interact with a button or slash command. 
-    //
-    // As a workaround, we will send a message with a "Start Verification" button.
-    // When the user clicks that button, the bot will reply with the TRUE ephemeral menu.
-    
-    const startButton = new ButtonBuilder()
-      .setCustomId("trigger_verification_menu")
-      .setLabel("Click to Verify")
-      .setStyle(ButtonStyle.Success);
+    // Send the EXACT SAME message as !pie publicly
+    const verifyButton = new ButtonBuilder()
+      .setCustomId("check_subscription")
+      .setLabel("Verify Subscription")
+      .setStyle(ButtonStyle.Primary);
 
-    const triggerRow = new ActionRowBuilder<ButtonBuilder>().addComponents(startButton);
+    const manualButton = new ButtonBuilder()
+      .setCustomId("manual_verify")
+      .setLabel("Manual Verification")
+      .setStyle(ButtonStyle.Secondary);
+
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(verifyButton, manualButton);
+
+    const embed = new EmbedBuilder()
+      .setColor(0x0099FF)
+      .setTitle("FlogamingGG Verification")
+      .setDescription(`Welcome! To access the full server and get your Verified role, please verify that you are subscribed to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}).\n\n**Automated Verification:** Click the button below to link your YouTube account.\n**Manual Verification:** If you prefer, click the manual button to upload a screenshot for staff review.\n\n*Warning: Automated verification will use your YouTube account to verify your subscription status.*`)
+      .setThumbnail("https://www.youtube.com/s/desktop/28214371/img/favicon_144x144.png")
+      .setFooter({ text: "Official FlogamingGG Verification System" })
+      .setTimestamp();
 
     await message.reply({ 
-      content: `Hello <@${message.author.id}>! Click the button below to start your verification privately.`,
-      components: [triggerRow]
+      embeds: [embed], 
+      components: [row]
     }).catch(() => {});
     return;
   }

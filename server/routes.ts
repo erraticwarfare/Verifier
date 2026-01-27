@@ -171,7 +171,19 @@ export async function registerRoutes(
                   await member.roles.remove(unverifiedRoleId).catch(console.error);
                   
                   try {
-                      await member.send("You have been verified and the role has been assigned!");
+                      await member.send({
+                          embeds: [{
+                              title: "Verification Successful!",
+                              description: "You have been verified and the **Verified** role has been assigned. You now have full access to the server.",
+                              color: 0x10b981, // Emerald-500
+                              fields: [
+                                  { name: "Server", value: guild.name, inline: true },
+                                  { name: "Method", value: "Google OAuth", inline: true }
+                              ],
+                              timestamp: new Date().toISOString(),
+                              footer: { text: "FlogamingGG Verification Service" }
+                          }]
+                      });
                   } catch (e) {
                   }
               }

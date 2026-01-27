@@ -148,12 +148,12 @@ client.on(Events.MessageCreate, async (message) => {
       .catch(() => {});
   }
 
-  // Delete non-bot messages in verification channel to keep it clean
+  // Verification channel menu trigger
   if (message.channelId === NOTIFICATION_CHANNEL_ID && !message.author.bot) {
-    // Role 1194332375212101703 is allowed to chat in the verification channel
+    // Role 1194332375212101703 is allowed to chat in the verification channel without triggering the menu
     if (message.member?.roles.cache.has("1194332375212101703")) return;
 
-    // Send the ephemeral verification message (like !pie)
+    // Create the verification menu components
     const verifyButton = new ButtonBuilder()
       .setCustomId("check_subscription")
       .setLabel("Verify Subscription")
@@ -174,19 +174,23 @@ client.on(Events.MessageCreate, async (message) => {
       .setFooter({ text: "Official FlogamingGG Verification System" })
       .setTimestamp();
 
-    // Use interaction-like response for message if possible, or handle via flags
-    // In Discord.js v14, message.reply doesn't support ephemeral: true directly for non-slash commands
-    // We will use a follow-up approach or just ensure the reply is hidden if the library supports it
-    // Actually, for standard messages, we can't truly make them ephemeral unless it's an interaction.
-    // However, we can use the 'flags' field which is the standard way to set ephemeral (64).
-    await message.reply({ 
-      embeds: [embed], 
-      components: [row],
-      flags: [64] 
-    }).catch(() => {});
-
-    // Delete the trigger message immediately so anyone can chat without clutter
-    message.delete().catch(() => {});
+    // Standard messages do not support true ephemeral replies in Discord.
+    // To achieve a truly private menu that doesn't clutter, we use an interaction-based approach.
+    // Since this is a MessageCreate event, we will send a private DM or just let the channel be chattable.
+    // The user wants messages to be permanent and the menu to be private.
+    // Best way: Use a slash command or a button that is already there.
+    // However, per request "Make it ephemeral", we'll try to DM the user the menu so it's private.
+    
+    try {
+      await message.author.send({ 
+        embeds: [embed], 
+        components: [row]
+      });
+      // We don't delete the message anymore as requested "Dont clean them up"
+    } catch (e) {
+      // If DMs are closed, we could fallback to a public message, but user wants it ephemeral.
+      // For now, let's stick to DM for true privacy.
+    }
     return;
   }
 

@@ -278,7 +278,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
             }
 
             const screenshot = m.attachments.first()!;
-            if (screenshot.size < 5000) { 
+            // Reduced the threshold to 1KB (1024 bytes) to be more permissive, 
+            // as modern screenshots are usually much larger, but some users might send highly compressed ones.
+            if (screenshot.size < 1024) { 
                const lowResEmbed = new EmbedBuilder()
                 .setColor(0xFF0000)
                 .setTitle("Image Quality Very Low")

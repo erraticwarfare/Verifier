@@ -76,141 +76,11 @@ export async function registerRoutes(
     })(req, res, next);
   });
 
-  app.get('/api/auth/google/callback', 
-    passport.authenticate('google', { failureRedirect: '/failure' }),
-    async (req: any, res) => {
-      try {
-        // Retrieve state
-        const stateStr = req.query.state as string;
-        const state = JSON.parse(Buffer.from(stateStr, 'base64').toString());
-        const discordId = state.discordId;
-        const accessToken = req.user.accessToken;
-
-        // Check Subscription
-        const youtube = google.youtube('v3');
-        // We need to check if the authenticated user is subscribed to TARGET_YOUTUBE_CHANNEL_ID
-        // List subscriptions of the authenticated user
-        
-        // Note: For @flogaminggg, we need their Channel ID. 
-        // I'll try to resolve it dynamically or assume the user sets it.
-        // For now, I'll assume we check against a specific ID.
-        // I will search for @flogaminggg's ID via search tool to be helpful, or just use placeholder.
-        
-        let isSubscribed = false;
-        let pageToken = undefined;
-        
-        // We need to paginate if they have many subs
-        do {
-            const response = await youtube.subscriptions.list({
-                access_token: accessToken,
-                part: ['snippet'],
-                mine: true,
-                maxResults: 50,
-                pageToken
-            });
-            
-            const subs = response.data.items || [];
-            // Check if any sub matches our target
-            // TARGET_CHANNEL_ID must be set in env
-            const targetId = process.env.YOUTUBE_CHANNEL_ID;
-            
-            if (subs.some(sub => sub.snippet?.resourceId?.channelId === targetId)) {
-                isSubscribed = true;
-                break;
-            }
-            
-            pageToken = response.data.nextPageToken;
-        } while (pageToken);
-
-        // Update DB
-        let user = await storage.getUserByDiscordId(discordId);
-        if (!user) {
-            user = await storage.createUser({
-                discordId,
-                youtubeChannelId: req.user.profile.id,
-                isSubscribed
-            });
-        } else {
-             // Update
-             user = await storage.updateUser(discordId, {
-                 isSubscribed
-             });
-        }
-        
-        if (isSubscribed) {
-            // Give Role
-            const guildId = process.env.GUILD_ID;
-            const roleId = process.env.VERIFIED_ROLE_ID;
-            
-            if (guildId && roleId) {
-                const guild = await client.guilds.fetch(guildId);
-                const member = await guild.members.fetch(discordId);
-                await member.roles.add(roleId);
-                const unverifiedRoleId = "1287746149029118034";
-                await member.roles.remove(unverifiedRoleId).catch(console.error);
-                
-                try {
-                    await member.send("You have been verified and the role has been assigned!");
-                } catch (e) {
-                }
-            }
-            
-            res.send(`
-              <!DOCTYPE html>
-              <html>
-              <head>
-                <title>Verification Successful</title>
-                <style>
-                  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #0f172a; color: white; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
-                  .card { background-color: #1e293b; padding: 2rem; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); text-align: center; max-width: 400px; border: 1px solid #334155; }
-                  .icon { font-size: 3rem; margin-bottom: 1rem; }
-                  h1 { margin: 0 0 1rem; font-size: 1.5rem; color: #10b981; }
-                  p { color: #94a3b8; line-height: 1.5; margin-bottom: 2rem; }
-                  .button { background-color: #3b82f6; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; text-decoration: none; font-weight: 600; transition: background-color 0.2s; }
-                  .button:hover { background-color: #2563eb; }
-                </style>
-              </head>
-              <body>
-                <div class="card">
-                  <div class="icon">✅</div>
-                  <h1>Verification Successful!</h1>
-                  <p>Great news! We've verified your subscription to FlogamingGG. You now have the <b>Verified</b> role on Discord.</p>
-                  <a href="#" class="button" onclick="window.close()">Close Window</a>
-                </div>
-              </body>
-              </html>
-            `);
-        } else {
-             res.send(`
-              <!DOCTYPE html>
-              <html>
-              <head>
-                <title>Verification Failed</title>
-                <style>
-                  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #0f172a; color: white; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
-                  .card { background-color: #1e293b; padding: 2rem; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); text-align: center; max-width: 400px; border: 1px solid #334155; }
-                  .icon { font-size: 3rem; margin-bottom: 1rem; }
-                  h1 { margin: 0 0 1rem; font-size: 1.5rem; color: #ef4444; }
-                  p { color: #94a3b8; line-height: 1.5; margin-bottom: 2rem; }
-                  .button { background-color: #3b82f6; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; text-decoration: none; font-weight: 600; transition: background-color 0.2s; }
-                  .button:hover { background-color: #2563eb; }
-                </style>
-              </head>
-              <body>
-                <div class="card">
-                  <div class="icon">❌</div>
-                  <h1>Verification Failed</h1>
-                  <p>We couldn't find a subscription to FlogamingGG on your account. Please make sure you are subscribed and your subscriptions are set to public.</p>
-                  <a href="https://www.youtube.com/@flogaminggg" target="_blank" class="button">Go to YouTube</a>
-                </div>
-              </body>
-              </html>
-            `);
-        }
-
-      } catch (err) {
-        console.error(err);
-        res.status(500).send(`
+  app.get('/api/auth/google/callback', (req, res, next) => {
+    passport.authenticate('google', async (err: any, user: any) => {
+      if (err || !user) {
+        console.error("OAuth Callback Error:", err);
+        return res.status(500).send(`
           <!DOCTYPE html>
           <html>
           <head>
@@ -223,7 +93,6 @@ export async function registerRoutes(
               p { color: #94a3b8; line-height: 1.5; margin-bottom: 2rem; }
               .button { background-color: #3b82f6; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; text-decoration: none; font-weight: 600; transition: background-color 0.2s; display: inline-block; }
               .button:hover { background-color: #2563eb; }
-              .error-code { font-family: monospace; background: #0f172a; padding: 0.2rem 0.4rem; border-radius: 0.25rem; font-size: 0.875rem; color: #fca5a5; }
             </style>
           </head>
           <body>
@@ -237,8 +106,160 @@ export async function registerRoutes(
           </html>
         `);
       }
-    }
-  );
+
+      req.logIn(user, async (loginErr) => {
+        if (loginErr) {
+          console.error("Login Error:", loginErr);
+          return res.status(500).send("Login failed");
+        }
+
+        try {
+          // Retrieve state
+          const stateStr = req.query.state as string;
+          const state = JSON.parse(Buffer.from(stateStr, 'base64').toString());
+          const discordId = state.discordId;
+          const accessToken = user.accessToken;
+
+          // Check Subscription
+          const youtube = google.youtube('v3');
+          let isSubscribed = false;
+          let pageToken = undefined;
+          
+          do {
+              const response = await youtube.subscriptions.list({
+                  access_token: accessToken,
+                  part: ['snippet'],
+                  mine: true,
+                  maxResults: 50,
+                  pageToken
+              });
+              
+              const subs = response.data.items || [];
+              const targetId = process.env.YOUTUBE_CHANNEL_ID;
+              
+              if (subs.some(sub => sub.snippet?.resourceId?.channelId === targetId)) {
+                  isSubscribed = true;
+                  break;
+              }
+              
+              pageToken = response.data.nextPageToken;
+          } while (pageToken);
+
+          // Update DB
+          let dbUser = await storage.getUserByDiscordId(discordId);
+          if (!dbUser) {
+              dbUser = await storage.createUser({
+                  discordId,
+                  youtubeChannelId: user.profile.id,
+                  isSubscribed
+              });
+          } else {
+               dbUser = await storage.updateUser(discordId, {
+                   isSubscribed
+               });
+          }
+          
+          if (isSubscribed) {
+              const guildId = process.env.GUILD_ID;
+              const roleId = process.env.VERIFIED_ROLE_ID;
+              
+              if (guildId && roleId) {
+                  const guild = await client.guilds.fetch(guildId);
+                  const member = await guild.members.fetch(discordId);
+                  await member.roles.add(roleId);
+                  const unverifiedRoleId = "1287746149029118034";
+                  await member.roles.remove(unverifiedRoleId).catch(console.error);
+                  
+                  try {
+                      await member.send("You have been verified and the role has been assigned!");
+                  } catch (e) {
+                  }
+              }
+              
+              res.send(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                  <title>Verification Successful</title>
+                  <style>
+                    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #0f172a; color: white; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+                    .card { background-color: #1e293b; padding: 2rem; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); text-align: center; max-width: 400px; border: 1px solid #334155; }
+                    .icon { font-size: 3rem; margin-bottom: 1rem; }
+                    h1 { margin: 0 0 1rem; font-size: 1.5rem; color: #10b981; }
+                    p { color: #94a3b8; line-height: 1.5; margin-bottom: 2rem; }
+                    .button { background-color: #3b82f6; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; text-decoration: none; font-weight: 600; transition: background-color 0.2s; }
+                    .button:hover { background-color: #2563eb; }
+                  </style>
+                </head>
+                <body>
+                  <div class="card">
+                    <div class="icon">✅</div>
+                    <h1>Verification Successful!</h1>
+                    <p>Great news! We've verified your subscription to FlogamingGG. You now have the <b>Verified</b> role on Discord.</p>
+                    <a href="#" class="button" onclick="window.close()">Close Window</a>
+                  </div>
+                </body>
+                </html>
+              `);
+          } else {
+               res.send(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                  <title>Verification Failed</title>
+                  <style>
+                    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #0f172a; color: white; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+                    .card { background-color: #1e293b; padding: 2rem; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); text-align: center; max-width: 400px; border: 1px solid #334155; }
+                    .icon { font-size: 3rem; margin-bottom: 1rem; }
+                    h1 { margin: 0 0 1rem; font-size: 1.5rem; color: #ef4444; }
+                    p { color: #94a3b8; line-height: 1.5; margin-bottom: 2rem; }
+                    .button { background-color: #3b82f6; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; text-decoration: none; font-weight: 600; transition: background-color 0.2s; }
+                    .button:hover { background-color: #2563eb; }
+                  </style>
+                </head>
+                <body>
+                  <div class="card">
+                    <div class="icon">❌</div>
+                    <h1>Verification Failed</h1>
+                    <p>We couldn't find a subscription to FlogamingGG on your account. Please make sure you are subscribed and your subscriptions are set to public.</p>
+                    <a href="https://www.youtube.com/@flogaminggg" target="_blank" class="button">Go to YouTube</a>
+                  </div>
+                </body>
+                </html>
+              `);
+          }
+
+        } catch (err) {
+          console.error(err);
+          res.status(500).send(`
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <title>Verification Error</title>
+              <style>
+                body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #0f172a; color: white; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+                .card { background-color: #1e293b; padding: 2rem; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); text-align: center; max-width: 400px; border: 1px solid #334155; }
+                .icon { font-size: 3rem; margin-bottom: 1rem; }
+                h1 { margin: 0 0 1rem; font-size: 1.5rem; color: #f87171; }
+                p { color: #94a3b8; line-height: 1.5; margin-bottom: 2rem; }
+                .button { background-color: #3b82f6; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; text-decoration: none; font-weight: 600; transition: background-color 0.2s; display: inline-block; }
+                .button:hover { background-color: #2563eb; }
+              </style>
+            </head>
+            <body>
+              <div class="card">
+                <div class="icon">⚠️</div>
+                <h1>Something went wrong</h1>
+                <p>An unexpected error occurred during verification. This often happens if the link has expired or was already used. Please try starting the verification process again in Discord.</p>
+                <a href="#" class="button" onclick="window.close()">Close and Try Again</a>
+              </div>
+            </body>
+            </html>
+          `);
+        }
+      });
+    })(req, res, next);
+  });
 
   // Pie command - send verification message via shell
   app.get('/pie', async (req, res) => {

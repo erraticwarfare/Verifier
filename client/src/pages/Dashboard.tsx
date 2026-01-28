@@ -309,9 +309,13 @@ export default function Dashboard() {
                                 <span className="text-[10px] text-muted-foreground uppercase">{chan.type}</span>
                               </div>
                             </div>
-                            <Badge variant="outline" className="text-[10px] uppercase font-bold text-muted-foreground">LIVE</Badge>
+                            <Badge variant="outline" className="text-[10px] uppercase font-bold text-muted-foreground">Active</Badge>
                           </div>
-                        )) || <div className="text-center py-4 text-muted-foreground text-xs italic">Syncing nodes...</div>}
+                        )) || (
+                          <div className="text-center py-8 text-muted-foreground text-sm italic">
+                            No active nodes detected.
+                          </div>
+                        )}
                       </CardContent>
                     </Card>
                   </div>

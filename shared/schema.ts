@@ -12,7 +12,16 @@ export const users = pgTable("users", {
   lastChatAt: timestamp("last_chat_at"),
 });
 
+export const settings = pgTable("settings", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  value: text("value").notNull(),
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, verifiedAt: true });
+export const insertSettingSchema = createInsertSchema(settings).omit({ id: true });
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
+export type Setting = typeof settings.$inferSelect;
+export type InsertSetting = z.infer<typeof insertSettingSchema>;

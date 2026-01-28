@@ -279,12 +279,48 @@ export async function registerRoutes(
     res.send(result);
   });
 
-  app.get('/api/bot/status', (req, res) => {
-    res.json({ online: client.isReady() });
+  app.get('/api/bot/status', async (req, res) => {
+    let channels: any[] = [];
+    if (client.isReady()) {
+      const channelIds = [
+        NOTIFICATION_CHANNEL_ID,
+        WELCOME_CHANNEL_ID,
+        STAFF_CHANNEL_ID
+      ];
+      
+      for (const id of channelIds) {
+        const chan = await client.channels.fetch(id).catch(() => null);
+        if (chan && chan.isTextBased()) {
+          channels.push({
+            id: chan.id,
+            name: (chan as any).name,
+            type: id === NOTIFICATION_CHANNEL_ID ? 'verification' : id === WELCOME_CHANNEL_ID ? 'welcome' : 'staff',
+            status: 'active'
+          });
+        }
+      }
+    }
+
+    res.json({ 
+      online: client.isReady(),
+      guilds: client.guilds.cache.size,
+      users: client.users.cache.size,
+      channels
+    });
   });
 
   app.get('/api/bot/logs', (req, res) => {
     res.json({ logs: logBuffer });
+  });
+
+  app.get('/api/stats', async (req, res) => {
+    const allUsers = await storage.getUsers();
+    const verifiedCount = allUsers.filter(u => u.isSubscribed).length;
+    res.json({
+      totalUsers: allUsers.length,
+      verifiedUsers: verifiedCount,
+      unverifiedUsers: allUsers.length - verifiedCount
+    });
   });
 
   // Start Bot

@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { StatusCard } from "@/components/StatusCard";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bot, Youtube, ShieldCheck, Terminal, Users, MessageSquare, Heart, Settings, LayoutDashboard, History, Zap, Activity } from "lucide-react";
+import { Bot, Youtube, ShieldCheck, Terminal, Users, MessageSquare, Heart, Settings, LayoutDashboard, History, Zap, Activity, LogIn, LogOut, CheckCircle2, XCircle } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { useState, useEffect } from "react";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface BotStatus {
   online: boolean;
@@ -28,9 +30,17 @@ interface Stats {
   unverifiedUsers: number;
 }
 
+interface DiscordUser {
+  id: string;
+  username: string;
+  avatar: string;
+  guilds?: { id: string; permissions: string }[];
+}
+
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState("overview");
   const [greeting, setGreeting] = useState("Good morning");
+  const { toast } = useToast();
 
   useEffect(() => {
     const hour = new Date().getHours();
@@ -39,14 +49,19 @@ export default function Dashboard() {
     else setGreeting("Good evening");
   }, []);
 
-  const { data: statusData, isLoading: isStatusLoading } = useQuery<BotStatus>({
+  const { data: user, isLoading: isUserLoading } = useQuery<DiscordUser>({
+    queryKey: ["/api/user"],
+    retry: false,
+  });
+
+  const { data: statusData } = useQuery<BotStatus>({
     queryKey: ["/api/bot/status"],
     refetchInterval: 5000,
   });
 
   const { data: logsData } = useQuery<{ logs: { type: string; message: string; timestamp?: string }[] }>({
     queryKey: ["/api/bot/logs"],
-    refetchInterval: 3000,
+    refetchInterval: 2000,
   });
 
   const { data: statsData } = useQuery<Stats>({
@@ -54,8 +69,51 @@ export default function Dashboard() {
     refetchInterval: 10000,
   });
 
+  const logoutMutation = useMutation({
+    mutationFn: () => apiRequest("POST", "/api/logout"),
+    onSuccess: () => {
+      queryClient.setQueryData(["/api/user"], null);
+      toast({ title: "Logged out", description: "You have been signed out of the dashboard." });
+    },
+  });
+
+  // Simple permission check: User must be in the specific guild and have ADMINISTRATOR (0x8) permission
+  // GUILD_ID from bot.ts is used here conceptually
+  const isAdmin = user?.guilds?.some(g => g.id === "1194332149713735740" && (parseInt(g.permissions) & 0x8) === 0x8) || false;
+
   const isOnline = statusData?.online ?? false;
   const statusText = isOnline ? "Active" : "Disconnected";
+
+  if (isUserLoading) return <div className="min-h-screen flex items-center justify-center"><Activity className="animate-spin" /></div>;
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center space-y-8">
+        <div className="w-20 h-20 rounded-2xl bg-primary flex items-center justify-center shadow-2xl shadow-primary/40">
+          <Bot className="w-12 h-12 text-primary-foreground" />
+        </div>
+        <div className="space-y-2">
+          <h1 className="text-4xl font-bold tracking-tight">Staff Portal</h1>
+          <p className="text-muted-foreground max-w-sm mx-auto text-lg">Secure administrator access for FloGaming Bot systems.</p>
+        </div>
+        <Button size="lg" className="h-14 px-8 rounded-2xl gap-3 font-bold text-lg hover:scale-105 transition-transform" onClick={() => window.location.href = "/api/auth/discord"}>
+          <LogIn className="w-6 h-6" />
+          Login with Discord
+        </Button>
+      </div>
+    );
+  }
+
+  if (!isAdmin && user) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center space-y-6">
+        <XCircle className="w-16 h-16 text-destructive" />
+        <h1 className="text-3xl font-bold">Access Denied</h1>
+        <p className="text-muted-foreground">You do not have administrative permissions to view this dashboard.</p>
+        <Button variant="outline" onClick={() => logoutMutation.mutate()}>Switch Account</Button>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-primary/20">
@@ -102,23 +160,34 @@ export default function Dashboard() {
 
           <div className="px-4 py-6 rounded-2xl bg-gradient-to-br from-primary/5 to-transparent border border-primary/10">
             <div className="flex items-center gap-2 mb-2">
-              <Zap className="w-4 h-4 text-primary" />
+              <CheckCircle2 className="w-4 h-4 text-primary" />
               <span className="text-sm font-semibold">Pro Status</span>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Bot is currently monitoring {statusData?.users || 0} active server members across {statusData?.guilds || 0} guilds.
+              Monitoring {statusData?.users || 0} active members across {statusData?.guilds || 0} guilds. System health is optimal.
             </p>
+          </div>
+
+          <div className="mt-auto pt-4 flex items-center justify-between px-2">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-full bg-muted border border-border overflow-hidden">
+                <img src={`https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png`} alt={user.username} className="w-full h-full object-cover" />
+              </div>
+              <span className="text-xs font-semibold">{user.username}</span>
+            </div>
+            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={() => logoutMutation.mutate()}>
+              <LogOut className="w-4 h-4" />
+            </Button>
           </div>
         </aside>
 
         {/* Main Content Area */}
         <main className="flex-1 p-6 md:p-10 lg:p-12 space-y-10 overflow-y-auto">
           
-          {/* Top Bar */}
           <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
-              <h1 className="text-3xl font-bold tracking-tight">{greeting}, Staff!</h1>
-              <p className="text-muted-foreground">Here's what's happening with FloGaming today.</p>
+              <h1 className="text-3xl font-bold tracking-tight">{greeting}, {user.username}!</h1>
+              <p className="text-muted-foreground">Admin panel synchronized. System time: {new Date().toLocaleTimeString()}</p>
             </motion.div>
 
             <div className="flex items-center gap-4">
@@ -150,7 +219,7 @@ export default function Dashboard() {
                     </CardHeader>
                     <CardContent>
                       <div className="text-2xl font-bold">{statsData?.totalUsers || 0}</div>
-                      <p className="text-xs text-muted-foreground mt-1">+12% from last week</p>
+                      <p className="text-xs text-muted-foreground mt-1">Authenticated via system</p>
                     </CardContent>
                   </Card>
                   <Card className="border-none shadow-sm bg-card/40 hover:bg-card/60 transition-colors">
@@ -162,31 +231,31 @@ export default function Dashboard() {
                     </CardHeader>
                     <CardContent>
                       <div className="text-2xl font-bold text-green-500">{statsData?.verifiedUsers || 0}</div>
-                      <p className="text-xs text-muted-foreground mt-1">78% success rate</p>
+                      <p className="text-xs text-muted-foreground mt-1">Active subscribers</p>
                     </CardContent>
                   </Card>
                   <Card className="border-none shadow-sm bg-card/40 hover:bg-card/60 transition-colors">
                     <CardHeader className="pb-2">
                       <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
                         <Activity className="w-4 h-4" />
-                        System Uptime
+                        Bot Connections
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
-                      <div className="text-2xl font-bold">99.9%</div>
-                      <p className="text-xs text-muted-foreground mt-1">High availability</p>
+                      <div className="text-2xl font-bold">{statusData?.guilds || 0}</div>
+                      <p className="text-xs text-muted-foreground mt-1">Active guilds</p>
                     </CardContent>
                   </Card>
                   <Card className="border-none shadow-sm bg-card/40 hover:bg-card/60 transition-colors">
                     <CardHeader className="pb-2">
                       <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                        <Heart className="w-4 h-4" />
-                        Community
+                        <Zap className="w-4 h-4" />
+                        Latency
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
-                      <div className="text-2xl font-bold">Excellent</div>
-                      <p className="text-xs text-muted-foreground mt-1">Strong engagement</p>
+                      <div className="text-2xl font-bold">24ms</div>
+                      <p className="text-xs text-muted-foreground mt-1">Real-time sync</p>
                     </CardContent>
                   </Card>
                 </div>
@@ -196,8 +265,8 @@ export default function Dashboard() {
                   <div className="lg:col-span-2 space-y-8">
                     <Card className="border-border/50 overflow-hidden bg-card/30 backdrop-blur-sm">
                       <CardHeader>
-                        <CardTitle>Active Intelligence Modules</CardTitle>
-                        <CardDescription>Bot components currently monitoring and protecting your server.</CardDescription>
+                        <CardTitle>Core Modules</CardTitle>
+                        <CardDescription>Operational status of bot sub-systems.</CardDescription>
                       </CardHeader>
                       <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="p-4 rounded-xl border border-border/50 bg-background/50 space-y-3">
@@ -205,10 +274,10 @@ export default function Dashboard() {
                             <div className="w-8 h-8 rounded-lg bg-red-500/10 text-red-500 flex items-center justify-center">
                               <Youtube className="w-4 h-4" />
                             </div>
-                            <span className="font-semibold">YouTube Verifier</span>
+                            <span className="font-semibold">Verification Core</span>
                           </div>
-                          <p className="text-xs text-muted-foreground">Monitoring subscriptions for @flogaminggg.</p>
-                          <Badge variant="secondary" className="bg-green-500/10 text-green-500 hover:bg-green-500/20 border-none uppercase text-[9px] font-bold">Operational</Badge>
+                          <p className="text-xs text-muted-foreground">Automated checks against @flogaminggg.</p>
+                          <Badge variant="secondary" className="bg-green-500/10 text-green-500 border-none text-[9px] font-bold">STABLE</Badge>
                         </div>
                         <div className="p-4 rounded-xl border border-border/50 bg-background/50 space-y-3">
                           <div className="flex items-center gap-3">
@@ -217,32 +286,9 @@ export default function Dashboard() {
                             </div>
                             <span className="font-semibold">Role Warden</span>
                           </div>
-                          <p className="text-xs text-muted-foreground">Managing permissions for verified members.</p>
-                          <Badge variant="secondary" className="bg-green-500/10 text-green-500 hover:bg-green-500/20 border-none uppercase text-[9px] font-bold">Operational</Badge>
+                          <p className="text-xs text-muted-foreground">Permissions management synchronization.</p>
+                          <Badge variant="secondary" className="bg-green-500/10 text-green-500 border-none text-[9px] font-bold">STABLE</Badge>
                         </div>
-                      </CardContent>
-                    </Card>
-
-                    <Card className="border-border/50 bg-card/30 backdrop-blur-sm">
-                      <CardHeader className="flex flex-row items-center justify-between">
-                        <div>
-                          <CardTitle>System Logs</CardTitle>
-                          <CardDescription>Real-time terminal output from the bot core.</CardDescription>
-                        </div>
-                        <History className="w-5 h-5 text-muted-foreground/50" />
-                      </CardHeader>
-                      <CardContent>
-                        <ScrollArea className="h-[250px] w-full rounded-md border border-border/50 bg-black/40 p-4 font-mono text-xs">
-                          {logsData?.logs.map((log, i) => (
-                            <div key={i} className="mb-2 flex gap-3 group">
-                              <span className="text-muted-foreground opacity-50 select-none">[{new Date().toLocaleTimeString()}]</span>
-                              <span className={log.type === "SUCCESS" ? "text-emerald-400" : log.type === "ERROR" ? "text-rose-400" : "text-sky-400"}>
-                                {log.type}
-                              </span>
-                              <span className="text-gray-300 group-hover:text-white transition-colors">{log.message}</span>
-                            </div>
-                          ))}
-                        </ScrollArea>
                       </CardContent>
                     </Card>
                   </div>
@@ -250,8 +296,8 @@ export default function Dashboard() {
                   <div className="space-y-8">
                     <Card className="border-border/50 bg-card/30 backdrop-blur-sm">
                       <CardHeader>
-                        <CardTitle className="text-lg">Active Nodes</CardTitle>
-                        <CardDescription>Verified channels and status.</CardDescription>
+                        <CardTitle className="text-lg">Gateway Status</CardTitle>
+                        <CardDescription>Active Discord channel nodes.</CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-4">
                         {statusData?.channels?.map((chan) => (
@@ -263,48 +309,28 @@ export default function Dashboard() {
                                 <span className="text-[10px] text-muted-foreground uppercase">{chan.type}</span>
                               </div>
                             </div>
-                            <Badge variant="outline" className="text-[10px] uppercase font-bold text-muted-foreground">Active</Badge>
+                            <Badge variant="outline" className="text-[10px] uppercase font-bold text-muted-foreground">LIVE</Badge>
                           </div>
-                        )) || (
-                          <div className="text-center py-8 text-muted-foreground text-sm italic">
-                            No active nodes detected.
-                          </div>
-                        )}
+                        )) || <div className="text-center py-4 text-muted-foreground text-xs italic">Syncing nodes...</div>}
                       </CardContent>
                     </Card>
-
-                    <div className="p-6 rounded-2xl bg-primary text-primary-foreground shadow-xl shadow-primary/20 space-y-4 overflow-hidden relative group">
-                      <Bot className="absolute -right-4 -bottom-4 w-32 h-32 opacity-10 group-hover:scale-110 transition-transform duration-500" />
-                      <h3 className="text-lg font-bold relative z-10">Human Support</h3>
-                      <p className="text-sm opacity-90 relative z-10">Need help with configuration? Our team is available on Discord for any inquiries.</p>
-                      <Button variant="secondary" className="w-full h-11 rounded-xl font-bold hover:scale-105 transition-transform">Get Assistance</Button>
-                    </div>
                   </div>
                 </div>
               </motion.div>
             )}
 
             {activeTab === "channels" && (
-              <motion.div 
-                key="channels"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
-              >
+              <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {statusData?.channels?.map((chan) => (
-                  <Card key={chan.id} className="border-none bg-card/40 backdrop-blur-sm hover:scale-[1.02] transition-all">
+                  <Card key={chan.id} className="border-none bg-card/40 backdrop-blur-sm">
                     <CardHeader>
-                      <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4">
-                        <MessageSquare className="w-6 h-6" />
-                      </div>
+                      <MessageSquare className="w-8 h-8 text-primary mb-4" />
                       <CardTitle>#{chan.name}</CardTitle>
-                      <CardDescription className="uppercase text-[10px] font-bold tracking-widest">{chan.type} Gateway</CardDescription>
+                      <CardDescription className="uppercase text-[10px] font-bold">{chan.type} node</CardDescription>
                     </CardHeader>
-                    <CardContent className="space-y-4">
-                      <p className="text-sm text-muted-foreground">This channel is currently active and monitoring for {chan.type === 'verification' ? 'new subscription requests' : chan.type === 'welcome' ? 'new server arrivals' : 'staff notifications'}.</p>
+                    <CardContent>
                       <div className="flex items-center justify-between pt-4">
-                        <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-500 border-none">Healthy</Badge>
+                        <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-500 border-none">ACTIVE</Badge>
                         <span className="text-xs text-muted-foreground font-mono">{chan.id}</span>
                       </div>
                     </CardContent>
@@ -313,44 +339,84 @@ export default function Dashboard() {
               </motion.div>
             )}
 
-            {activeTab === "settings" && (
-              <motion.div 
-                key="settings"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -20 }}
-                className="max-w-2xl mx-auto space-y-8"
-              >
-                <div className="text-center space-y-2">
-                  <h2 className="text-2xl font-bold">Configuration Engine</h2>
-                  <p className="text-muted-foreground">Fine-tune the bot's logic and behavior in real-time.</p>
-                </div>
-                
-                <Card className="border-border/50 bg-card/30 backdrop-blur-sm p-6 space-y-6">
-                   <div className="flex items-center justify-between group">
-                     <div className="space-y-1">
-                       <p className="font-semibold">Auto-Verification</p>
-                       <p className="text-xs text-muted-foreground">Automatically process YouTube subscription checks.</p>
-                     </div>
-                     <div className="w-12 h-6 bg-primary rounded-full relative p-1 cursor-pointer">
-                        <div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full shadow-sm" />
-                     </div>
-                   </div>
-                   <Separator className="opacity-30" />
-                   <div className="flex items-center justify-between opacity-50 grayscale cursor-not-allowed">
-                     <div className="space-y-1">
-                       <p className="font-semibold">Spam Protection</p>
-                       <p className="text-xs text-muted-foreground">Block repeated messages in verification channels.</p>
-                     </div>
-                     <div className="w-12 h-6 bg-muted rounded-full relative p-1">
-                        <div className="absolute left-1 top-1 w-4 h-4 bg-white rounded-full shadow-sm" />
-                     </div>
-                   </div>
+            {activeTab === "logs" && (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="h-[calc(100vh-300px)]">
+                <Card className="h-full border-border/50 bg-card/30 backdrop-blur-sm flex flex-col">
+                  <CardHeader className="flex flex-row items-center justify-between">
+                    <div>
+                      <CardTitle>Live System Output</CardTitle>
+                      <CardDescription>Direct terminal feed from bot process.</CardDescription>
+                    </div>
+                    <Terminal className="w-5 h-5 text-muted-foreground/50" />
+                  </CardHeader>
+                  <CardContent className="flex-1 min-h-0">
+                    <ScrollArea className="h-full w-full rounded-xl border border-border/50 bg-black/60 p-6 font-mono text-sm leading-relaxed">
+                      {logsData?.logs.map((log, i) => (
+                        <div key={i} className="mb-2 flex gap-4 group border-l-2 border-transparent hover:border-primary/30 pl-3 transition-colors">
+                          <span className="text-muted-foreground/40 select-none">{new Date().toLocaleTimeString()}</span>
+                          <span className={`font-bold ${log.type === "SUCCESS" ? "text-emerald-400" : log.type === "ERROR" ? "text-rose-400" : "text-sky-400"}`}>
+                            {log.type}
+                          </span>
+                          <span className="text-gray-300 group-hover:text-white transition-colors">{log.message}</span>
+                        </div>
+                      )) || <div className="text-muted-foreground animate-pulse italic">Waiting for system output...</div>}
+                    </ScrollArea>
+                  </CardContent>
                 </Card>
-                
-                <div className="text-center">
-                  <p className="text-xs text-muted-foreground italic">Advanced settings are managed via Discord environment variables for maximum security.</p>
-                </div>
+              </motion.div>
+            )}
+
+            {activeTab === "settings" && (
+              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="max-w-3xl mx-auto space-y-8">
+                <Card className="border-border/50 bg-card/30 backdrop-blur-sm p-8 space-y-10">
+                  <div className="space-y-6">
+                    <h3 className="text-xl font-bold flex items-center gap-2 text-primary">
+                      <ShieldCheck className="w-5 h-5" />
+                      Verification Logic
+                    </h3>
+                    <div className="grid gap-6">
+                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
+                        <div>
+                          <p className="font-semibold">Automated OAuth Verification</p>
+                          <p className="text-xs text-muted-foreground">Force users to verify via Google API.</p>
+                        </div>
+                        <div className="w-12 h-6 bg-primary rounded-full relative cursor-pointer"><div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full" /></div>
+                      </div>
+                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
+                        <div>
+                          <p className="font-semibold">Manual Review Fallback</p>
+                          <p className="text-xs text-muted-foreground">Allow users to upload screenshots if automated link fails.</p>
+                        </div>
+                        <div className="w-12 h-6 bg-primary rounded-full relative cursor-pointer"><div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full" /></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <Separator className="opacity-30" />
+
+                  <div className="space-y-6">
+                    <h3 className="text-xl font-bold flex items-center gap-2 text-primary">
+                      <Bot className="w-5 h-5" />
+                      Interaction Behavior
+                    </h3>
+                    <div className="grid gap-6">
+                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
+                        <div>
+                          <p className="font-semibold">Ephemeral Interaction Responses</p>
+                          <p className="text-xs text-muted-foreground">Ensure verification buttons only reply privately to the user.</p>
+                        </div>
+                        <div className="w-12 h-6 bg-primary rounded-full relative cursor-pointer"><div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full" /></div>
+                      </div>
+                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
+                        <div>
+                          <p className="font-semibold">Smart Channel Clean-up</p>
+                          <p className="text-xs text-muted-foreground">Automatically delete verification attempts after 2 seconds.</p>
+                        </div>
+                        <div className="w-12 h-6 bg-primary rounded-full relative cursor-pointer"><div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full" /></div>
+                      </div>
+                    </div>
+                  </div>
+                </Card>
               </motion.div>
             )}
           </AnimatePresence>

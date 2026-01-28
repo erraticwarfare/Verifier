@@ -1,29 +1,26 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { client, sendVerificationMessage } from "./bot";
+import { client, sendVerificationMessage, NOTIFICATION_CHANNEL_ID, WELCOME_CHANNEL_ID, STAFF_CHANNEL_ID } from "./bot";
 import { logBuffer } from "./index";
 import { google } from "googleapis";
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
+import { Strategy as DiscordStrategy } from "passport-discord";
 import session from "express-session";
 import MemoryStore from "memorystore";
 
 const SessionStore = MemoryStore(session);
-
-// Hardcoded for now, but should be env or fetched
-const TARGET_YOUTUBE_CHANNEL_ID = "UC..."; // Need real ID for @flogaminggg
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
 
-  // Setup Session for OAuth
   app.use(session({
     cookie: { maxAge: 86400000 },
     store: new SessionStore({
-      checkPeriod: 86400000 // prune expired entries every 24h
+      checkPeriod: 86400000
     }),
     resave: false,
     saveUninitialized: false,
@@ -41,7 +38,6 @@ export async function registerRoutes(
     done(null, user);
   });
   
-  // Google Strategy
   if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
     const host = process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0] || `${process.env.REPL_ID}.id.replit.app`;
     
@@ -59,15 +55,43 @@ export async function registerRoutes(
     ));
   }
 
-  // Auth Routes
+  if (process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET) {
+    const host = process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0] || `${process.env.REPL_ID}.id.replit.app`;
+    passport.use(new DiscordStrategy({
+      clientID: process.env.DISCORD_CLIENT_ID,
+      clientSecret: process.env.DISCORD_CLIENT_SECRET,
+      callbackURL: `https://${host}/api/auth/discord/callback`,
+      scope: ['identify', 'guilds']
+    }, (accessToken, refreshToken, profile, done) => {
+      return done(null, profile);
+    }));
+  }
+
+  app.get('/api/auth/discord', passport.authenticate('discord'));
+  app.get('/api/auth/discord/callback', passport.authenticate('discord', {
+    failureRedirect: '/login'
+  }), (req, res) => {
+    res.redirect('/');
+  });
+
+  app.get('/api/user', (req, res) => {
+    if (req.isAuthenticated()) {
+      res.json(req.user);
+    } else {
+      res.status(401).json({ message: "Not authenticated" });
+    }
+  });
+
+  app.post('/api/logout', (req, res) => {
+    req.logout(() => {
+      res.sendStatus(200);
+    });
+  });
+
   app.get('/api/auth/youtube', (req, res, next) => {
     const discordId = req.query.discordId as string;
     if (!discordId) return res.status(400).send("Missing discordId");
-    
-    // Store discordId in session or state
-    // Using 'state' param in OAuth is best practice
     const state = Buffer.from(JSON.stringify({ discordId })).toString('base64');
-    
     passport.authenticate('google', { 
         scope: ['https://www.googleapis.com/auth/youtube.readonly'],
         state: state,
@@ -114,13 +138,11 @@ export async function registerRoutes(
         }
 
         try {
-          // Retrieve state
           const stateStr = req.query.state as string;
           const state = JSON.parse(Buffer.from(stateStr, 'base64').toString());
           const discordId = state.discordId;
           const accessToken = user.accessToken;
 
-          // Check Subscription
           const youtube = google.youtube('v3');
           let isSubscribed = false;
           let pageToken = undefined;
@@ -145,7 +167,6 @@ export async function registerRoutes(
               pageToken = response.data.nextPageToken;
           } while (pageToken);
 
-          // Update DB
           let dbUser = await storage.getUserByDiscordId(discordId);
           if (!dbUser) {
               dbUser = await storage.createUser({
@@ -175,7 +196,7 @@ export async function registerRoutes(
                           embeds: [{
                               title: "Verification Successful!",
                               description: "You have been verified and the **Verified** role has been assigned. You now have full access to the server.",
-                              color: 0x10b981, // Emerald-500
+                              color: 0x10b981,
                               fields: [
                                   { name: "Server", value: guild.name, inline: true },
                                   { name: "Method", value: "Google OAuth", inline: true }
@@ -273,12 +294,6 @@ export async function registerRoutes(
     })(req, res, next);
   });
 
-  // Pie command - send verification message via shell
-  app.get('/pie', async (req, res) => {
-    const result = await sendVerificationMessage();
-    res.send(result);
-  });
-
   app.get('/api/bot/status', async (req, res) => {
     let channels: any[] = [];
     if (client.isReady()) {
@@ -289,14 +304,18 @@ export async function registerRoutes(
       ];
       
       for (const id of channelIds) {
-        const chan = await client.channels.fetch(id).catch(() => null);
-        if (chan && chan.isTextBased()) {
-          channels.push({
-            id: chan.id,
-            name: (chan as any).name,
-            type: id === NOTIFICATION_CHANNEL_ID ? 'verification' : id === WELCOME_CHANNEL_ID ? 'welcome' : 'staff',
-            status: 'active'
-          });
+        try {
+          const chan = await client.channels.fetch(id);
+          if (chan && chan.isTextBased()) {
+            channels.push({
+              id: chan.id,
+              name: (chan as any).name,
+              type: id === NOTIFICATION_CHANNEL_ID ? 'verification' : id === WELCOME_CHANNEL_ID ? 'welcome' : 'staff',
+              status: 'active'
+            });
+          }
+        } catch (e) {
+          console.error(`Failed to fetch channel ${id}:`, e);
         }
       }
     }
@@ -314,16 +333,20 @@ export async function registerRoutes(
   });
 
   app.get('/api/stats', async (req, res) => {
-    const allUsers = await storage.getUsers();
-    const verifiedCount = allUsers.filter(u => u.isSubscribed).length;
-    res.json({
-      totalUsers: allUsers.length,
-      verifiedUsers: verifiedCount,
-      unverifiedUsers: allUsers.length - verifiedCount
-    });
+    try {
+      const allUsers = await storage.getUsers();
+      const verifiedCount = allUsers.filter(u => u.isSubscribed).length;
+      res.json({
+        totalUsers: allUsers.length,
+        verifiedUsers: verifiedCount,
+        unverifiedUsers: allUsers.length - verifiedCount
+      });
+    } catch (e) {
+      console.error("Stats Error:", e);
+      res.status(500).json({ message: "Internal server error" });
+    }
   });
 
-  // Start Bot
   if (process.env.DISCORD_TOKEN) {
       try {
         await client.login(process.env.DISCORD_TOKEN);

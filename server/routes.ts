@@ -57,7 +57,8 @@ export async function registerRoutes(
 
   if (process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET) {
     const host = process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0] || `${process.env.REPL_ID}.id.replit.app`;
-    passport.use(new DiscordStrategy({
+    console.log("Registering Discord Strategy...");
+    passport.use('discord', new DiscordStrategy({
       clientID: process.env.DISCORD_CLIENT_ID,
       clientSecret: process.env.DISCORD_CLIENT_SECRET,
       callbackURL: `https://${host}/api/auth/discord/callback`,
@@ -65,6 +66,8 @@ export async function registerRoutes(
     }, (accessToken, refreshToken, profile, done) => {
       return done(null, profile);
     }));
+  } else {
+    console.warn("DISCORD_CLIENT_ID or DISCORD_CLIENT_SECRET not set. Discord login disabled.");
   }
 
   app.get('/api/auth/discord', passport.authenticate('discord'));

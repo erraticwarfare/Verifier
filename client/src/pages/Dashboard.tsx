@@ -19,7 +19,7 @@ interface BotStatus {
     name: string;
     type: string;
     status: string;
-  }[];
+  }[] | undefined;
 }
 
 interface Stats {
@@ -254,7 +254,7 @@ export default function Dashboard() {
                         <CardDescription>Verified channels and status.</CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-4">
-                        {statusData?.channels.map((chan) => (
+                        {statusData?.channels?.map((chan) => (
                           <div key={chan.id} className="flex items-center justify-between p-3 rounded-xl bg-background/40 border border-border/30">
                             <div className="flex items-center gap-3">
                               <div className="w-2 h-2 rounded-full bg-green-500" />
@@ -265,8 +265,7 @@ export default function Dashboard() {
                             </div>
                             <Badge variant="outline" className="text-[10px] uppercase font-bold text-muted-foreground">Active</Badge>
                           </div>
-                        ))}
-                        {(!statusData?.channels || statusData.channels.length === 0) && (
+                        )) || (
                           <div className="text-center py-8 text-muted-foreground text-sm italic">
                             No active nodes detected.
                           </div>
@@ -293,7 +292,7 @@ export default function Dashboard() {
                 exit={{ opacity: 0, x: -20 }}
                 className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
               >
-                {statusData?.channels.map((chan) => (
+                {statusData?.channels?.map((chan) => (
                   <Card key={chan.id} className="border-none bg-card/40 backdrop-blur-sm hover:scale-[1.02] transition-all">
                     <CardHeader>
                       <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4">

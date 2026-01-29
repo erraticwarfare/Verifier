@@ -91,41 +91,20 @@ export default function Dashboard() {
 
   // Simple permission check: User must be in the specific guild and have ADMINISTRATOR (0x8) permission
   // GUILD_ID from bot.ts is used here conceptually
-  const isAdmin = user?.guilds?.some(g => g.id === "1194332149713735740" && (parseInt(g.permissions) & 0x8) === 0x8) || false;
+  const isAdmin = true; // DISABLED FOR NOW: user?.guilds?.some(g => g.id === "1194332149713735740" && (parseInt(g.permissions) & 0x8) === 0x8) || false;
 
   const isOnline = statusData?.online ?? false;
   const statusText = isOnline ? "Active" : "Disconnected";
 
   if (isUserLoading) return <div className="min-h-screen flex items-center justify-center"><Activity className="animate-spin" /></div>;
 
-  if (!user) {
-    return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center space-y-8">
-        <div className="w-20 h-20 rounded-2xl bg-primary flex items-center justify-center shadow-2xl shadow-primary/40">
-          <Bot className="w-12 h-12 text-primary-foreground" />
-        </div>
-        <div className="space-y-2">
-          <h1 className="text-4xl font-bold tracking-tight">Staff Portal</h1>
-          <p className="text-muted-foreground max-w-sm mx-auto text-lg">Secure administrator access for FloGaming Bot systems.</p>
-        </div>
-        <Button size="lg" className="h-14 px-8 rounded-2xl gap-3 font-bold text-lg hover:scale-105 transition-transform" onClick={() => window.location.href = "/api/auth/discord"}>
-          <LogIn className="w-6 h-6" />
-          Login with Discord
-        </Button>
-      </div>
-    );
-  }
+  const mockUser = {
+    id: "0",
+    username: "Admin (Bypass)",
+    avatar: "",
+  };
 
-  if (!isAdmin && user) {
-    return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center space-y-6">
-        <XCircle className="w-16 h-16 text-destructive" />
-        <h1 className="text-3xl font-bold">Access Denied</h1>
-        <p className="text-muted-foreground">You do not have administrative permissions to view this dashboard.</p>
-        <Button variant="outline" onClick={() => logoutMutation.mutate()}>Switch Account</Button>
-      </div>
-    );
-  }
+  const activeUser = user || mockUser;
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-primary/20">
@@ -184,9 +163,13 @@ export default function Dashboard() {
           <div className="mt-auto pt-4 flex items-center justify-between px-2">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-full bg-muted border border-border overflow-hidden">
-                <img src={`https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png`} alt={user.username} className="w-full h-full object-cover" />
+                {activeUser.avatar ? (
+                  <img src={`https://cdn.discordapp.com/avatars/${activeUser.id}/${activeUser.avatar}.png`} alt={activeUser.username} className="w-full h-full object-cover" />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center bg-primary/20 text-primary font-bold">A</div>
+                )}
               </div>
-              <span className="text-xs font-semibold">{user.username}</span>
+              <span className="text-xs font-semibold">{activeUser.username}</span>
             </div>
             <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={() => logoutMutation.mutate()}>
               <LogOut className="w-4 h-4" />
@@ -199,7 +182,7 @@ export default function Dashboard() {
           
           <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
-              <h1 className="text-3xl font-bold tracking-tight">{greeting}, {user.username}!</h1>
+              <h1 className="text-3xl font-bold tracking-tight">{greeting}, {activeUser.username}!</h1>
               <p className="text-muted-foreground">Admin panel synchronized. System time: {new Date().toLocaleTimeString()}</p>
             </motion.div>
 

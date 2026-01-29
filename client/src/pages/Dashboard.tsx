@@ -57,6 +57,9 @@ interface Settings {
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState("overview");
   const [greeting, setGreeting] = useState("Good morning");
+  const [showBypassDialog, setShowBypassDialog] = useState(false);
+  const [bypassPassword, setBypassPassword] = useState("");
+  const [isBypassed, setIsBypassed] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -111,14 +114,73 @@ export default function Dashboard() {
     },
   });
 
-  // Simple permission check: User must be in the specific guild and have ADMINISTRATOR (0x8) permission
-  // GUILD_ID from bot.ts is used here conceptually
-  const isAdmin = true; // DISABLED FOR NOW: user?.guilds?.some(g => g.id === "1194332149713735740" && (parseInt(g.permissions) & 0x8) === 0x8) || false;
+  // Simple permission check: Any staff member (authenticated via Discord) or the Bypass user can access
+  const isAdmin = !!user || isBypassed;
 
   const isOnline = statusData?.online ?? false;
   const statusText = isOnline ? "Active" : "Disconnected";
 
   if (isUserLoading) return <div className="min-h-screen flex items-center justify-center"><Activity className="animate-spin" /></div>;
+
+  if (!isAdmin) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center space-y-8 relative">
+        <div className="w-20 h-20 rounded-2xl bg-primary flex items-center justify-center shadow-2xl shadow-primary/40">
+          <Bot className="w-12 h-12 text-primary-foreground" />
+        </div>
+        <div className="space-y-2">
+          <h1 className="text-4xl font-bold tracking-tight">Staff Portal</h1>
+          <p className="text-muted-foreground max-w-sm mx-auto text-lg">Secure administrator access for FloGaming Bot systems.</p>
+        </div>
+        <Button size="lg" className="h-14 px-8 rounded-2xl gap-3 font-bold text-lg hover:scale-105 transition-transform" onClick={() => window.location.href = "/api/auth/discord"}>
+          <LogIn className="w-6 h-6" />
+          Login with Discord
+        </Button>
+
+        {/* Secret Bypass Button */}
+        <div className="absolute bottom-4 right-4">
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            className="text-[10px] opacity-20 hover:opacity-100" 
+            onClick={() => setShowBypassDialog(true)}
+          >
+            Bypass
+          </Button>
+        </div>
+
+        {showBypassDialog && (
+          <div className="fixed inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center z-50">
+            <Card className="w-80 p-6 space-y-4">
+              <CardTitle>Bypass Access</CardTitle>
+              <input 
+                type="password" 
+                placeholder="Enter password..." 
+                className="w-full p-2 bg-muted rounded border"
+                value={bypassPassword}
+                onChange={(e) => setBypassPassword(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && bypassPassword === "FlogamingGG!12") {
+                    setIsBypassed(true);
+                  }
+                }}
+              />
+              <div className="flex justify-end gap-2">
+                <Button variant="ghost" onClick={() => setShowBypassDialog(false)}>Cancel</Button>
+                <Button onClick={() => {
+                  if (bypassPassword === "FlogamingGG!12") {
+                    setIsBypassed(true);
+                  } else {
+                    toast({ variant: "destructive", title: "Incorrect password" });
+                  }
+                }}>Confirm</Button>
+              </div>
+            </Card>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const mockUser = {
     id: "0",

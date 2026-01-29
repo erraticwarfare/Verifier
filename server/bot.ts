@@ -99,6 +99,8 @@ export async function sendVerificationMessage(): Promise<string> {
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot || !message.guild) return;
 
+  const botSettings = await storage.getSettings();
+
   // Streak tracking
   const user = await storage.getUserByDiscordId(message.author.id);
   const now = new Date();
@@ -160,10 +162,12 @@ client.on(Events.MessageCreate, async (message) => {
     if (isVerified) return;
 
     if (isVerifying) {
-      // Delete manual verification trigger messages to keep it clean
-      setTimeout(() => {
-        message.delete().catch(() => {});
-      }, 2000);
+      if (botSettings.smartCleanup) {
+        // Delete manual verification trigger messages to keep it clean
+        setTimeout(() => {
+          message.delete().catch(() => {});
+        }, 2000);
+      }
       return;
     }
 
@@ -191,7 +195,11 @@ client.on(Events.MessageCreate, async (message) => {
     await message.reply({ 
       embeds: [embedMsg], 
       components: [rowComp]
-    }).catch(() => {});
+    }).catch(() => {}).then(reply => {
+      if (botSettings.smartCleanup && reply) {
+        setTimeout(() => reply.delete().catch(() => {}), 10000);
+      }
+    });
     return;
   }
 
@@ -207,6 +215,8 @@ client.on(Events.MessageCreate, async (message) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  const botSettings = await storage.getSettings();
+
   if (interaction.isModalSubmit()) {
     const userId = interaction.customId.split("_")[2];
     const isApprove = interaction.customId.includes("approve");
@@ -278,8 +288,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
             }
 
             const screenshot = m.attachments.first()!;
-            // Reduced the threshold to 1KB (1024 bytes) to be more permissive, 
-            // as modern screenshots are usually much larger, but some users might send highly compressed ones.
             if (screenshot.size < 1024) { 
                const lowResEmbed = new EmbedBuilder()
                 .setColor(0xFF0000)
@@ -324,7 +332,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
               .setImage(screenshot.url)
               .setTimestamp();
 
-            await staffChannel.send({ embeds: [staffEmbed], components: [row] });
+            if (botSettings.staffLogging) {
+              await staffChannel.send({ embeds: [staffEmbed], components: [row] });
+            }
             
             const successEmbed = new EmbedBuilder()
               .setColor(0x00FF00)
@@ -387,7 +397,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const hasVerifiedRole = member?.roles.cache.has(VERIFIED_ROLE_ID);
         const isVerified = !!hasVerifiedRole || !!user?.isSubscribed;
 
-        // Auto-sync if they have the role but aren't in DB or marked as subscribed
         if (isVerified && (!user || !user.isSubscribed)) {
           user = await storage.updateUser(target.id, { 
             isSubscribed: true, 
@@ -473,7 +482,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await interaction.reply({
       embeds: [embed],
       components: [row],
-      ephemeral: true
+      ephemeral: botSettings.ephemeralResponses
     });
     return;
   }
@@ -509,171 +518,31 @@ client.on(Events.InteractionCreate, async (interaction) => {
       .setColor(0xFFA500)
       .setTitle("Account Linking")
       .setDescription(`To verify your subscription to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}), please connect your YouTube account.\n\n[Click here to Login with YouTube](${authUrl})\n\n**⚠️ Note:** You may see a "Google hasn't verified this app" warning. This is expected as the bot is in development. Click **"Advanced"** and then **"Go to flogaming-bot (unsafe)"** to proceed.\n\n**Workaround:** If the link above does not work for you, click the button below to use an alternative method.`)
-      .setFooter({ text: "FlogamingGG Verification System" });
+      .setTimestamp();
 
-    await interaction.reply({ 
-        embeds: [embed],
-        components: [row],
-        ephemeral: true 
-    });
-  } else if (interaction.customId === "workaround_verify") {
-    const workaroundEmbed = new EmbedBuilder()
-      .setColor(0x3498DB)
-      .setTitle("Alternative Verification")
-      .setDescription("Since the automated link didn't work, please follow these steps:\n\n1. Subscribe to [FlogamingGG](https://www.youtube.com/@flogaminggg) if you haven't already.\n2. Ensure your subscriptions are **Public** in your YouTube privacy settings.\n3. Type your **YouTube Channel Handle** (e.g., @YourName) in this channel now.")
-      .setFooter({ text: "The bot will attempt to find your subscription publicly." });
-
-    await interaction.reply({ embeds: [workaroundEmbed], ephemeral: true });
-
-    const workaroundFilter = (m: any) => m.author.id === interaction.user.id;
-    const workaroundCollector = interaction.channel?.createMessageCollector({ filter: workaroundFilter, time: 60000, max: 1 });
-
-    workaroundCollector?.on('collect', async (m) => {
-      const handle = m.content.trim();
-      if (!handle.startsWith('@')) {
-        await interaction.followUp({ content: "Please provide a handle starting with @", ephemeral: true });
-        return;
-      }
-
-      await interaction.followUp({ content: "Searching for your subscription... this may take a moment.", ephemeral: true });
-
-      try {
-        const youtube = google.youtube('v3');
-        const searchRes = await youtube.search.list({
-          key: process.env.YOUTUBE_API_KEY,
-          q: handle,
-          type: ['channel'],
-          part: ['snippet'],
-          maxResults: 1
-        });
-
-        const channelId = searchRes.data.items?.[0]?.id?.channelId;
-        if (!channelId) {
-          await interaction.followUp({ content: "Could not find a YouTube channel with that handle.", ephemeral: true });
-          return;
-        }
-
-        const subRes = await youtube.subscriptions.list({
-          key: process.env.YOUTUBE_API_KEY,
-          channelId: channelId,
-          forChannelId: process.env.YOUTUBE_CHANNEL_ID,
-          part: ['snippet']
-        });
-
-        if (subRes.data.items && subRes.data.items.length > 0) {
-          const member = await interaction.guild?.members.fetch(interaction.user.id).catch(() => null);
-          if (member) {
-            await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
-            await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
-            await storage.updateUser(interaction.user.id, { isSubscribed: true, verifiedAt: new Date() });
-            await interaction.followUp({ content: "Verification successful! You have been granted the Verified role.", ephemeral: true });
-          }
-        } else {
-          await interaction.followUp({ content: "Could not verify your subscription. Make sure your subscriptions are public and you are actually subscribed.", ephemeral: true });
-        }
-      } catch (err) {
-        console.error(err);
-        await interaction.followUp({ content: "An error occurred while checking your subscription.", ephemeral: true });
-      }
-      if (m.deletable) await m.delete().catch(() => {});
-    });
+    await interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
   } else if (interaction.customId === "manual_verify") {
-    const manualEmbed = new EmbedBuilder()
+    const embed = new EmbedBuilder()
       .setColor(0x3498DB)
       .setTitle("Manual Verification Process")
-      .setDescription("To proceed with manual verification, please upload a screenshot clearly showing your subscription to **FlogamingGG**.\n\n**Instructions:**\n1. Take a screenshot of your YouTube 'Subscriptions' page or the channel page showing the 'Subscribed' button.\n2. Upload the image in this channel within the next 2 minutes.")
-      .setFooter({ text: "Our staff will review your submission shortly." });
-    
-    await interaction.reply({ embeds: [manualEmbed], ephemeral: true });
+      .setDescription("Please use the `/verify manual` command to start the manual verification process where you can upload your subscription screenshot.");
+    await interaction.reply({ embeds: [embed], ephemeral: true });
+  } else if (interaction.customId === "workaround_verify") {
+    const modal = new ModalBuilder()
+      .setCustomId("workaround_modal")
+      .setTitle("Alternative Verification");
 
-    const manualFilter = (m: any) => m.author.id === interaction.user.id && m.attachments.size > 0;
-    const manualCollector = interaction.channel?.createMessageCollector({ filter: manualFilter, time: 120000, max: 1 });
+    const channelInput = new TextInputBuilder()
+      .setCustomId("channel_handle")
+      .setLabel("What is your YouTube Handle?")
+      .setPlaceholder("@YourName")
+      .setStyle(TextInputStyle.Short)
+      .setRequired(true);
 
-    manualCollector?.on('collect', async (m) => {
-      try {
-        const staffChannel = await client.channels.fetch(STAFF_CHANNEL_ID) as TextChannel;
-        if (!staffChannel) {
-          const errorEmbed = new EmbedBuilder()
-            .setColor(0xFF0000)
-            .setTitle("System Error")
-            .setDescription("The staff verification channel could not be found. Please contact an administrator.");
-          await interaction.followUp({ embeds: [errorEmbed], ephemeral: true });
-          return;
-        }
+    const row = new ActionRowBuilder<TextInputBuilder>().addComponents(channelInput);
+    modal.addComponents(row);
 
-        const screenshot = m.attachments.first()!;
-        if (screenshot.size < 5000) { 
-           const lowResEmbed = new EmbedBuilder()
-            .setColor(0xFF0000)
-            .setTitle("Image Quality Very Low")
-            .setDescription("The uploaded screenshot seems too small to be readable. Please provide a slightly clearer screenshot.");
-          await interaction.followUp({ embeds: [lowResEmbed], ephemeral: true });
-          return;
-        }
-
-        const approveButton = new ButtonBuilder()
-          .setCustomId(`approve_${interaction.user.id}`)
-          .setLabel("Approve")
-          .setStyle(ButtonStyle.Success);
-
-        const approveReasonButton = new ButtonBuilder()
-          .setCustomId(`approve_reason_${interaction.user.id}`)
-          .setLabel("Approve with Reason")
-          .setStyle(ButtonStyle.Success);
-
-        const denyButton = new ButtonBuilder()
-          .setCustomId(`deny_${interaction.user.id}`)
-          .setLabel("Deny")
-          .setStyle(ButtonStyle.Danger);
-
-        const denyReasonButton = new ButtonBuilder()
-          .setCustomId(`deny_reason_${interaction.user.id}`)
-          .setLabel("Deny with Reason")
-          .setStyle(ButtonStyle.Danger);
-
-        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(approveButton, approveReasonButton, denyButton, denyReasonButton);
-
-        const staffEmbed = new EmbedBuilder()
-          .setColor(0xFFFF00)
-          .setTitle("Manual Verification Request")
-          .setAuthor({ name: m.author.tag, iconURL: m.author.displayAvatarURL() })
-          .addFields(
-            { name: "User", value: `<@${m.author.id}>`, inline: true },
-            { name: "ID", value: m.author.id, inline: true },
-            { name: "File Size", value: `${(screenshot.size / 1024).toFixed(2)} KB`, inline: true }
-          )
-          .setDescription("A user has submitted a screenshot for manual subscription verification.")
-          .setImage(screenshot.url)
-          .setTimestamp();
-
-        await staffChannel.send({ embeds: [staffEmbed], components: [row] });
-        
-        const successEmbed = new EmbedBuilder()
-          .setColor(0x00FF00)
-          .setTitle("Submission Received")
-          .setDescription("Your screenshot has been successfully submitted to our staff for review. You will receive a DM once a decision has been made.");
-        
-        await interaction.followUp({ embeds: [successEmbed], ephemeral: true });
-        if (m.deletable) await m.delete().catch(() => {});
-      } catch (error) {
-        console.error(error);
-        const errEmbed = new EmbedBuilder()
-          .setColor(0xFF0000)
-          .setTitle("Error")
-          .setDescription("An unexpected error occurred while processing your request.");
-        await interaction.followUp({ embeds: [errEmbed], ephemeral: true });
-      }
-    });
-
-    manualCollector?.on('end', (collected, reason) => {
-      if (reason === 'time' && collected.size === 0) {
-        const timeoutEmbed = new EmbedBuilder()
-          .setColor(0xFFA500)
-          .setTitle("Request Timed Out")
-          .setDescription("You did not upload a screenshot in time. Please click the Manual Verification button again if you still wish to proceed.");
-        interaction.followUp({ embeds: [timeoutEmbed], ephemeral: true }).catch(() => {});
-      }
-    });
+    await interaction.showModal(modal);
   } else if (interaction.customId.startsWith("approve_reason_")) {
     const userId = interaction.customId.split("_")[2];
     const modal = new ModalBuilder()
@@ -736,10 +605,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 // Guild Member Add
 client.on(Events.GuildMemberAdd, async (member) => {
-  const user = await storage.getUserByDiscordId(member.id);
-  if (user && user.isSubscribed) {
-    await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
-  } else {
+  const botSettings = await storage.getSettings();
+  if (botSettings.welcomeMessages) {
     const welcomeEmbed = new EmbedBuilder()
       .setColor(0x0099FF)
       .setTitle("Subscription Verification Required")

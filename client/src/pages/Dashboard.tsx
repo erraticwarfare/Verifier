@@ -37,6 +37,13 @@ interface DiscordUser {
   guilds?: { id: string; permissions: string }[];
 }
 
+interface VerifiedUser {
+  id: number;
+  discordId: string;
+  youtubeChannelId: string;
+  isSubscribed: boolean;
+}
+
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState("overview");
   const [greeting, setGreeting] = useState("Good morning");
@@ -67,6 +74,11 @@ export default function Dashboard() {
   const { data: statsData } = useQuery<Stats>({
     queryKey: ["/api/stats"],
     refetchInterval: 10000,
+  });
+
+  const { data: verifiedUsersData } = useQuery<VerifiedUser[]>({
+    queryKey: ["/api/verified-users"],
+    enabled: activeTab === "verified",
   });
 
   const logoutMutation = useMutation({
@@ -140,6 +152,7 @@ export default function Dashboard() {
           <nav className="space-y-1">
             {[
               { id: "overview", label: "Dashboard", icon: LayoutDashboard },
+              { id: "verified", label: "Verified Users", icon: Users },
               { id: "channels", label: "Active Channels", icon: MessageSquare },
               { id: "logs", label: "Live Output", icon: Terminal },
               { id: "settings", label: "Configuration", icon: Settings },
@@ -320,6 +333,46 @@ export default function Dashboard() {
                     </Card>
                   </div>
                 </div>
+              </motion.div>
+            )}
+
+            {activeTab === "verified" && (
+              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+                <Card className="border-border/50 bg-card/30 backdrop-blur-sm">
+                  <CardHeader>
+                    <CardTitle>Verified Users</CardTitle>
+                    <CardDescription>List of users who have successfully verified their subscription.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="rounded-xl border border-border/50 overflow-hidden">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="bg-muted/50 border-b border-border/50">
+                            <th className="px-4 py-3 text-left font-semibold">Discord ID</th>
+                            <th className="px-4 py-3 text-left font-semibold">YouTube Channel ID</th>
+                            <th className="px-4 py-3 text-left font-semibold">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/50">
+                          {verifiedUsersData?.map((user) => (
+                            <tr key={user.id} className="hover:bg-muted/30 transition-colors">
+                              <td className="px-4 py-3 font-mono">{user.discordId}</td>
+                              <td className="px-4 py-3 font-mono text-muted-foreground">{user.youtubeChannelId}</td>
+                              <td className="px-4 py-3">
+                                <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-500 border-none">VERIFIED</Badge>
+                              </td>
+                            </tr>
+                          ))}
+                          {(!verifiedUsersData || verifiedUsersData.length === 0) && (
+                            <tr>
+                              <td colSpan={3} className="px-4 py-8 text-center text-muted-foreground italic">No verified users found in database.</td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </CardContent>
+                </Card>
               </motion.div>
             )}
 

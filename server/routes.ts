@@ -58,7 +58,7 @@ export async function registerRoutes(
   if (process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET) {
     const host = process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0] || `${process.env.REPL_ID}.id.replit.app`;
     console.log("Registering Discord Strategy...");
-    passport.use('discord', new DiscordStrategy({
+    passport.use(new DiscordStrategy({
       clientID: process.env.DISCORD_CLIENT_ID,
       clientSecret: process.env.DISCORD_CLIENT_SECRET,
       callbackURL: `https://${host}/api/auth/discord/callback`,
@@ -346,6 +346,17 @@ export async function registerRoutes(
       });
     } catch (e) {
       console.error("Stats Error:", e);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get('/api/verified-users', async (req, res) => {
+    try {
+      const allUsers = await storage.getUsers();
+      const verifiedUsers = allUsers.filter(u => u.isSubscribed);
+      res.json(verifiedUsers);
+    } catch (e) {
+      console.error("Verified Users Error:", e);
       res.status(500).json({ message: "Internal server error" });
     }
   });

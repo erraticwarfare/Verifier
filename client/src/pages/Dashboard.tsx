@@ -207,8 +207,8 @@ export default function Dashboard() {
               <Bot className="w-6 h-6 text-primary-foreground" />
             </div>
             <div>
-              <h2 className="font-bold tracking-tight">FloGaming</h2>
-              <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Intelligence v2.0</p>
+              <h2 className="font-bold tracking-tight">Verifier Bot</h2>
+              <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">V2.1</p>
             </div>
           </div>
 

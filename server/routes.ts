@@ -354,10 +354,44 @@ export async function registerRoutes(
     try {
       const allUsers = await storage.getUsers();
       const verifiedUsers = allUsers.filter(u => u.isSubscribed);
-      res.json(verifiedUsers);
+      
+      const usersWithDetails = await Promise.all(verifiedUsers.map(async (u) => {
+        try {
+          const discordUser = await client.users.fetch(u.discordId);
+          return {
+            ...u,
+            username: discordUser.username
+          };
+        } catch (e) {
+          return {
+            ...u,
+            username: 'Unknown User'
+          };
+        }
+      }));
+      
+      res.json(usersWithDetails);
     } catch (e) {
       console.error("Verified Users Error:", e);
       res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get('/api/settings', async (req, res) => {
+    try {
+      const settings = await storage.getSettings();
+      res.json(settings);
+    } catch (e) {
+      res.status(500).json({ message: "Failed to fetch settings" });
+    }
+  });
+
+  app.patch('/api/settings', async (req, res) => {
+    try {
+      const updated = await storage.updateSettings(req.body);
+      res.json(updated);
+    } catch (e) {
+      res.status(500).json({ message: "Failed to update settings" });
     }
   });
 

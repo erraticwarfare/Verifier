@@ -8,11 +8,48 @@ export interface IStorage {
   getUsers(): Promise<User[]>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(discordId: string, updates: Partial<User>): Promise<User | undefined>;
+  getSettings(): Promise<Settings>;
+  updateSettings(updates: Partial<Settings>): Promise<Settings>;
   getSetting(key: string): Promise<Setting | undefined>;
   updateSetting(key: string, value: string): Promise<Setting>;
 }
 
+export interface Settings {
+  autoVerify: boolean;
+  manualReview: boolean;
+  ephemeralResponses: boolean;
+  smartCleanup: boolean;
+  welcomeMessages: boolean;
+  staffLogging: boolean;
+}
+
 export class DatabaseStorage implements IStorage {
+  async getSettings(): Promise<Settings> {
+    const allSettings = await db.select().from(settings);
+    const defaults: Settings = {
+      autoVerify: true,
+      manualReview: true,
+      ephemeralResponses: true,
+      smartCleanup: true,
+      welcomeMessages: true,
+      staffLogging: true,
+    };
+
+    allSettings.forEach(s => {
+      if (s.key in defaults) {
+        (defaults as any)[s.key] = s.value === 'true';
+      }
+    });
+
+    return defaults;
+  }
+
+  async updateSettings(updates: Partial<Settings>): Promise<Settings> {
+    for (const [key, value] of Object.entries(updates)) {
+      await this.updateSetting(key, String(value));
+    }
+    return this.getSettings();
+  }
   async getUser(id: number): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.id, id));
     return user;

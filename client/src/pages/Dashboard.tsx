@@ -42,6 +42,16 @@ interface VerifiedUser {
   discordId: string;
   youtubeChannelId: string;
   isSubscribed: boolean;
+  username?: string;
+}
+
+interface Settings {
+  autoVerify: boolean;
+  manualReview: boolean;
+  ephemeralResponses: boolean;
+  smartCleanup: boolean;
+  welcomeMessages: boolean;
+  staffLogging: boolean;
 }
 
 export default function Dashboard() {
@@ -79,6 +89,18 @@ export default function Dashboard() {
   const { data: verifiedUsersData } = useQuery<VerifiedUser[]>({
     queryKey: ["/api/verified-users"],
     enabled: activeTab === "verified",
+  });
+
+  const { data: settings, isLoading: isSettingsLoading } = useQuery<Settings>({
+    queryKey: ["/api/settings"],
+  });
+
+  const updateSettingsMutation = useMutation({
+    mutationFn: (newSettings: Partial<Settings>) => apiRequest("PATCH", "/api/settings", newSettings),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/settings"] });
+      toast({ title: "Settings updated", description: "Changes have been synchronized with the bot." });
+    },
   });
 
   const logoutMutation = useMutation({
@@ -331,6 +353,7 @@ export default function Dashboard() {
                       <table className="w-full text-sm">
                         <thead>
                           <tr className="bg-muted/50 border-b border-border/50">
+                            <th className="px-4 py-3 text-left font-semibold">Username</th>
                             <th className="px-4 py-3 text-left font-semibold">Discord ID</th>
                             <th className="px-4 py-3 text-left font-semibold">YouTube Channel ID</th>
                             <th className="px-4 py-3 text-left font-semibold">Status</th>
@@ -339,8 +362,9 @@ export default function Dashboard() {
                         <tbody className="divide-y divide-border/50">
                           {verifiedUsersData?.map((user) => (
                             <tr key={user.id} className="hover:bg-muted/30 transition-colors">
-                              <td className="px-4 py-3 font-mono">{user.discordId}</td>
-                              <td className="px-4 py-3 font-mono text-muted-foreground">{user.youtubeChannelId}</td>
+                              <td className="px-4 py-3 font-medium">{user.username || 'Loading...'}</td>
+                              <td className="px-4 py-3 font-mono text-xs">{user.discordId}</td>
+                              <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{user.youtubeChannelId}</td>
                               <td className="px-4 py-3">
                                 <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-500 border-none">VERIFIED</Badge>
                               </td>
@@ -420,14 +444,28 @@ export default function Dashboard() {
                           <p className="font-semibold">Automated OAuth Verification</p>
                           <p className="text-xs text-muted-foreground">Force users to verify via Google API.</p>
                         </div>
-                        <div className="w-12 h-6 bg-primary rounded-full relative cursor-pointer"><div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full" /></div>
+                        <Button 
+                          variant={settings?.autoVerify ? "default" : "outline"}
+                          size="sm"
+                          className="w-24"
+                          onClick={() => updateSettingsMutation.mutate({ autoVerify: !settings?.autoVerify })}
+                        >
+                          {settings?.autoVerify ? "Enabled" : "Disabled"}
+                        </Button>
                       </div>
                       <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
                         <div>
                           <p className="font-semibold">Manual Review Fallback</p>
                           <p className="text-xs text-muted-foreground">Allow users to upload screenshots if automated link fails.</p>
                         </div>
-                        <div className="w-12 h-6 bg-primary rounded-full relative cursor-pointer"><div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full" /></div>
+                        <Button 
+                          variant={settings?.manualReview ? "default" : "outline"}
+                          size="sm"
+                          className="w-24"
+                          onClick={() => updateSettingsMutation.mutate({ manualReview: !settings?.manualReview })}
+                        >
+                          {settings?.manualReview ? "Enabled" : "Disabled"}
+                        </Button>
                       </div>
                     </div>
                   </div>
@@ -445,14 +483,67 @@ export default function Dashboard() {
                           <p className="font-semibold">Ephemeral Interaction Responses</p>
                           <p className="text-xs text-muted-foreground">Ensure verification buttons only reply privately to the user.</p>
                         </div>
-                        <div className="w-12 h-6 bg-primary rounded-full relative cursor-pointer"><div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full" /></div>
+                        <Button 
+                          variant={settings?.ephemeralResponses ? "default" : "outline"}
+                          size="sm"
+                          className="w-24"
+                          onClick={() => updateSettingsMutation.mutate({ ephemeralResponses: !settings?.ephemeralResponses })}
+                        >
+                          {settings?.ephemeralResponses ? "Enabled" : "Disabled"}
+                        </Button>
                       </div>
                       <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
                         <div>
                           <p className="font-semibold">Smart Channel Clean-up</p>
                           <p className="text-xs text-muted-foreground">Automatically delete verification attempts after 2 seconds.</p>
                         </div>
-                        <div className="w-12 h-6 bg-primary rounded-full relative cursor-pointer"><div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full" /></div>
+                        <Button 
+                          variant={settings?.smartCleanup ? "default" : "outline"}
+                          size="sm"
+                          className="w-24"
+                          onClick={() => updateSettingsMutation.mutate({ smartCleanup: !settings?.smartCleanup })}
+                        >
+                          {settings?.smartCleanup ? "Enabled" : "Disabled"}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <Separator className="opacity-30" />
+
+                  <div className="space-y-6">
+                    <h3 className="text-xl font-bold flex items-center gap-2 text-primary">
+                      <Activity className="w-5 h-5" />
+                      Automation & Logs
+                    </h3>
+                    <div className="grid gap-6">
+                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
+                        <div>
+                          <p className="font-semibold">Welcome Messages</p>
+                          <p className="text-xs text-muted-foreground">Send greeting to new members in the welcome channel.</p>
+                        </div>
+                        <Button 
+                          variant={settings?.welcomeMessages ? "default" : "outline"}
+                          size="sm"
+                          className="w-24"
+                          onClick={() => updateSettingsMutation.mutate({ welcomeMessages: !settings?.welcomeMessages })}
+                        >
+                          {settings?.welcomeMessages ? "Enabled" : "Disabled"}
+                        </Button>
+                      </div>
+                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
+                        <div>
+                          <p className="font-semibold">Staff Logging</p>
+                          <p className="text-xs text-muted-foreground">Log system events and verification actions to staff channel.</p>
+                        </div>
+                        <Button 
+                          variant={settings?.staffLogging ? "default" : "outline"}
+                          size="sm"
+                          className="w-24"
+                          onClick={() => updateSettingsMutation.mutate({ staffLogging: !settings?.staffLogging })}
+                        >
+                          {settings?.staffLogging ? "Enabled" : "Disabled"}
+                        </Button>
                       </div>
                     </div>
                   </div>

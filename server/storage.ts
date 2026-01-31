@@ -21,6 +21,10 @@ export interface Settings {
   smartCleanup: boolean;
   welcomeMessages: boolean;
   staffLogging: boolean;
+  streakTracking: boolean;
+  dmNotifications: boolean;
+  roleSync: boolean;
+  debugMode: boolean;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -33,6 +37,10 @@ export class DatabaseStorage implements IStorage {
       smartCleanup: true,
       welcomeMessages: true,
       staffLogging: true,
+      streakTracking: true,
+      dmNotifications: true,
+      roleSync: true,
+      debugMode: false,
     };
 
     allSettings.forEach(s => {

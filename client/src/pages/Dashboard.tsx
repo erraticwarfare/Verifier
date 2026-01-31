@@ -1,7 +1,8 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { StatusCard } from "@/components/StatusCard";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bot, Youtube, ShieldCheck, Terminal, Users, MessageSquare, Heart, Settings, LayoutDashboard, History, Zap, Activity, LogIn, LogOut, CheckCircle2, XCircle } from "lucide-react";
+import { Bot, Youtube, ShieldCheck, Terminal, Users, MessageSquare, Heart, Settings, LayoutDashboard, History, Zap, Activity, LogIn, LogOut, CheckCircle2, XCircle, Bell, RefreshCw, Bug } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -52,6 +53,10 @@ interface Settings {
   smartCleanup: boolean;
   welcomeMessages: boolean;
   staffLogging: boolean;
+  streakTracking: boolean;
+  dmNotifications: boolean;
+  roleSync: boolean;
+  debugMode: boolean;
 }
 
 export default function Dashboard() {
@@ -506,28 +511,33 @@ export default function Dashboard() {
                           <p className="font-semibold">Automated OAuth Verification</p>
                           <p className="text-xs text-muted-foreground">Force users to verify via Google API.</p>
                         </div>
-                        <Button 
-                          variant={settings?.autoVerify ? "default" : "outline"}
-                          size="sm"
-                          className="w-24"
-                          onClick={() => updateSettingsMutation.mutate({ autoVerify: !settings?.autoVerify })}
-                        >
-                          {settings?.autoVerify ? "Enabled" : "Disabled"}
-                        </Button>
+                        <Switch
+                          data-testid="switch-auto-verify"
+                          checked={settings?.autoVerify ?? true}
+                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ autoVerify: checked })}
+                        />
                       </div>
                       <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
                         <div>
                           <p className="font-semibold">Manual Review Fallback</p>
                           <p className="text-xs text-muted-foreground">Allow users to upload screenshots if automated link fails.</p>
                         </div>
-                        <Button 
-                          variant={settings?.manualReview ? "default" : "outline"}
-                          size="sm"
-                          className="w-24"
-                          onClick={() => updateSettingsMutation.mutate({ manualReview: !settings?.manualReview })}
-                        >
-                          {settings?.manualReview ? "Enabled" : "Disabled"}
-                        </Button>
+                        <Switch
+                          data-testid="switch-manual-review"
+                          checked={settings?.manualReview ?? true}
+                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ manualReview: checked })}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
+                        <div>
+                          <p className="font-semibold">Role Sync</p>
+                          <p className="text-xs text-muted-foreground">Automatically sync verified roles when users rejoin.</p>
+                        </div>
+                        <Switch
+                          data-testid="switch-role-sync"
+                          checked={settings?.roleSync ?? true}
+                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ roleSync: checked })}
+                        />
                       </div>
                     </div>
                   </div>
@@ -545,28 +555,55 @@ export default function Dashboard() {
                           <p className="font-semibold">Ephemeral Interaction Responses</p>
                           <p className="text-xs text-muted-foreground">Ensure verification buttons only reply privately to the user.</p>
                         </div>
-                        <Button 
-                          variant={settings?.ephemeralResponses ? "default" : "outline"}
-                          size="sm"
-                          className="w-24"
-                          onClick={() => updateSettingsMutation.mutate({ ephemeralResponses: !settings?.ephemeralResponses })}
-                        >
-                          {settings?.ephemeralResponses ? "Enabled" : "Disabled"}
-                        </Button>
+                        <Switch
+                          data-testid="switch-ephemeral-responses"
+                          checked={settings?.ephemeralResponses ?? true}
+                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ ephemeralResponses: checked })}
+                        />
                       </div>
                       <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
                         <div>
                           <p className="font-semibold">Smart Channel Clean-up</p>
                           <p className="text-xs text-muted-foreground">Automatically delete verification attempts after 2 seconds.</p>
                         </div>
-                        <Button 
-                          variant={settings?.smartCleanup ? "default" : "outline"}
-                          size="sm"
-                          className="w-24"
-                          onClick={() => updateSettingsMutation.mutate({ smartCleanup: !settings?.smartCleanup })}
-                        >
-                          {settings?.smartCleanup ? "Enabled" : "Disabled"}
-                        </Button>
+                        <Switch
+                          data-testid="switch-smart-cleanup"
+                          checked={settings?.smartCleanup ?? true}
+                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ smartCleanup: checked })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <Separator className="opacity-30" />
+
+                  <div className="space-y-6">
+                    <h3 className="text-xl font-bold flex items-center gap-2 text-primary">
+                      <Bell className="w-5 h-5" />
+                      Notifications
+                    </h3>
+                    <div className="grid gap-6">
+                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
+                        <div>
+                          <p className="font-semibold">Welcome Messages</p>
+                          <p className="text-xs text-muted-foreground">Send greeting to new members in the welcome channel.</p>
+                        </div>
+                        <Switch
+                          data-testid="switch-welcome-messages"
+                          checked={settings?.welcomeMessages ?? true}
+                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ welcomeMessages: checked })}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
+                        <div>
+                          <p className="font-semibold">DM Notifications</p>
+                          <p className="text-xs text-muted-foreground">Send direct messages to users about verification status changes.</p>
+                        </div>
+                        <Switch
+                          data-testid="switch-dm-notifications"
+                          checked={settings?.dmNotifications ?? true}
+                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ dmNotifications: checked })}
+                        />
                       </div>
                     </div>
                   </div>
@@ -576,36 +613,41 @@ export default function Dashboard() {
                   <div className="space-y-6">
                     <h3 className="text-xl font-bold flex items-center gap-2 text-primary">
                       <Activity className="w-5 h-5" />
-                      Automation & Logs
+                      Tracking & Logs
                     </h3>
                     <div className="grid gap-6">
-                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
-                        <div>
-                          <p className="font-semibold">Welcome Messages</p>
-                          <p className="text-xs text-muted-foreground">Send greeting to new members in the welcome channel.</p>
-                        </div>
-                        <Button 
-                          variant={settings?.welcomeMessages ? "default" : "outline"}
-                          size="sm"
-                          className="w-24"
-                          onClick={() => updateSettingsMutation.mutate({ welcomeMessages: !settings?.welcomeMessages })}
-                        >
-                          {settings?.welcomeMessages ? "Enabled" : "Disabled"}
-                        </Button>
-                      </div>
                       <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
                         <div>
                           <p className="font-semibold">Staff Logging</p>
                           <p className="text-xs text-muted-foreground">Log system events and verification actions to staff channel.</p>
                         </div>
-                        <Button 
-                          variant={settings?.staffLogging ? "default" : "outline"}
-                          size="sm"
-                          className="w-24"
-                          onClick={() => updateSettingsMutation.mutate({ staffLogging: !settings?.staffLogging })}
-                        >
-                          {settings?.staffLogging ? "Enabled" : "Disabled"}
-                        </Button>
+                        <Switch
+                          data-testid="switch-staff-logging"
+                          checked={settings?.staffLogging ?? true}
+                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ staffLogging: checked })}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
+                        <div>
+                          <p className="font-semibold">Streak Tracking</p>
+                          <p className="text-xs text-muted-foreground">Track daily chat streaks for active members.</p>
+                        </div>
+                        <Switch
+                          data-testid="switch-streak-tracking"
+                          checked={settings?.streakTracking ?? true}
+                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ streakTracking: checked })}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
+                        <div>
+                          <p className="font-semibold">Debug Mode</p>
+                          <p className="text-xs text-muted-foreground">Enable verbose logging for troubleshooting issues.</p>
+                        </div>
+                        <Switch
+                          data-testid="switch-debug-mode"
+                          checked={settings?.debugMode ?? false}
+                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ debugMode: checked })}
+                        />
                       </div>
                     </div>
                   </div>

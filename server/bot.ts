@@ -101,53 +101,58 @@ client.on(Events.MessageCreate, async (message) => {
 
   const botSettings = await storage.getSettings();
 
-  // Streak tracking
-  const user = await storage.getUserByDiscordId(message.author.id);
-  const now = new Date();
-  const lastChat = user?.lastChatAt;
-  
-  let shouldUpdateStreak = false;
-  let newStreak = (user?.chatStreak || 0);
+  // Streak tracking (controlled by settings)
+  if (botSettings.streakTracking) {
+    const user = await storage.getUserByDiscordId(message.author.id);
+    const now = new Date();
+    const lastChat = user?.lastChatAt;
+    
+    let shouldUpdateStreak = false;
+    let newStreak = (user?.chatStreak || 0);
 
-  if (!lastChat) {
-    shouldUpdateStreak = true;
-    newStreak = 1;
-  } else {
-    const lastDate = new Date(lastChat).setHours(0, 0, 0, 0);
-    const currentDate = new Date(now).setHours(0, 0, 0, 0);
-    const diffDays = Math.floor((currentDate - lastDate) / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 1) {
-      shouldUpdateStreak = true;
-      newStreak += 1;
-    } else if (diffDays > 1) {
+    if (!lastChat) {
       shouldUpdateStreak = true;
       newStreak = 1;
-    }
-  }
+    } else {
+      const lastDate = new Date(lastChat).setHours(0, 0, 0, 0);
+      const currentDate = new Date(now).setHours(0, 0, 0, 0);
+      const diffDays = Math.floor((currentDate - lastDate) / (1000 * 60 * 60 * 24));
 
-  if (shouldUpdateStreak || !user) {
-    await db.update(users)
-      .set({ 
-        chatStreak: newStreak,
-        lastChatAt: now
-      })
-      .where(eq(users.discordId, message.author.id))
-      .catch(async () => {
-        await storage.createUser({
-          discordId: message.author.id,
-          youtubeChannelId: null,
-          isSubscribed: false,
+      if (diffDays === 1) {
+        shouldUpdateStreak = true;
+        newStreak += 1;
+      } else if (diffDays > 1) {
+        shouldUpdateStreak = true;
+        newStreak = 1;
+      }
+    }
+
+    if (shouldUpdateStreak || !user) {
+      await db.update(users)
+        .set({ 
           chatStreak: newStreak,
           lastChatAt: now
+        })
+        .where(eq(users.discordId, message.author.id))
+        .catch(async () => {
+          await storage.createUser({
+            discordId: message.author.id,
+            youtubeChannelId: null,
+            isSubscribed: false,
+            chatStreak: newStreak,
+            lastChatAt: now
+          });
         });
-      });
-  } else {
-    // Just update lastChatAt to keep it fresh within the same day
-    await db.update(users)
-      .set({ lastChatAt: now })
-      .where(eq(users.discordId, message.author.id))
-      .catch(() => {});
+    } else {
+      await db.update(users)
+        .set({ lastChatAt: now })
+        .where(eq(users.discordId, message.author.id))
+        .catch(() => {});
+    }
+  }
+  
+  if (botSettings.debugMode) {
+    console.log(`[DEBUG] Message from ${message.author.tag} in #${(message.channel as any).name || message.channelId}`);
   }
 
   // Verification channel menu trigger
@@ -228,12 +233,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
         await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
         await storage.updateUser(userId, { isSubscribed: true, verifiedAt: new Date() });
-        const dmEmbed = new EmbedBuilder()
-          .setColor(0x00FF00)
-          .setTitle("Verification Approved")
-          .setDescription(`Your verification request has been approved.\n\n**Staff Reason:** ${reason}`)
-          .setTimestamp();
-        await member.send({ embeds: [dmEmbed] }).catch(() => {});
+        if (botSettings.dmNotifications) {
+          const dmEmbed = new EmbedBuilder()
+            .setColor(0x00FF00)
+            .setTitle("Verification Approved")
+            .setDescription(`Your verification request has been approved.\n\n**Staff Reason:** ${reason}`)
+            .setTimestamp();
+          await member.send({ embeds: [dmEmbed] }).catch(() => {});
+        }
       }
       const successEmbed = new EmbedBuilder()
         .setColor(0x00FF00)
@@ -242,7 +249,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         .setTimestamp();
       await interaction.reply({ embeds: [successEmbed] });
     } else {
-      if (member) {
+      if (member && botSettings.dmNotifications) {
         const dmEmbed = new EmbedBuilder()
           .setColor(0xFF0000)
           .setTitle("Verification Denied")
@@ -578,11 +585,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
         .setDescription(`Member <@${userId}> has been verified by <@${interaction.user.id}>.`);
       await interaction.update({ embeds: [updateEmbed], components: [] });
       
-      const dmEmbed = new EmbedBuilder()
-        .setColor(0x00FF00)
-        .setTitle("Verified!")
-        .setDescription("Your manual verification request has been approved! You now have the Verified role in FlogamingGG.");
-      await member.send({ embeds: [dmEmbed] }).catch(() => {});
+      if (botSettings.dmNotifications) {
+        const dmEmbed = new EmbedBuilder()
+          .setColor(0x00FF00)
+          .setTitle("Verified!")
+          .setDescription("Your manual verification request has been approved! You now have the Verified role in FlogamingGG.");
+        await member.send({ embeds: [dmEmbed] }).catch(() => {});
+      }
     }
   } else if (interaction.customId.startsWith("deny_")) {
     const userId = interaction.customId.split("_")[1];
@@ -593,7 +602,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       .setDescription(`Manual verification for <@${userId}> was denied by <@${interaction.user.id}>.`);
     await interaction.update({ embeds: [updateEmbed], components: [] });
     
-    if (member) {
+    if (member && botSettings.dmNotifications) {
       const dmEmbed = new EmbedBuilder()
         .setColor(0xFF0000)
         .setTitle("Verification Denied")
@@ -606,6 +615,27 @@ client.on(Events.InteractionCreate, async (interaction) => {
 // Guild Member Add
 client.on(Events.GuildMemberAdd, async (member) => {
   const botSettings = await storage.getSettings();
+  
+  // Role sync: restore verified role if user was previously verified
+  if (botSettings.roleSync) {
+    const user = await storage.getUserByDiscordId(member.id);
+    if (user?.isSubscribed) {
+      await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
+      await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
+      if (botSettings.debugMode) {
+        console.log(`[DEBUG] Role sync: Restored verified role for ${member.user.tag}`);
+      }
+      if (botSettings.dmNotifications) {
+        const dmEmbed = new EmbedBuilder()
+          .setColor(0x00FF00)
+          .setTitle("Welcome Back!")
+          .setDescription("Your verified status has been restored automatically.");
+        await member.send({ embeds: [dmEmbed] }).catch(() => {});
+      }
+      return; // Skip welcome message for returning verified users
+    }
+  }
+  
   if (botSettings.welcomeMessages) {
     const welcomeEmbed = new EmbedBuilder()
       .setColor(0x0099FF)

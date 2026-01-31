@@ -56,12 +56,13 @@ export async function registerRoutes(
   }
 
   if (process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET) {
-    const host = process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0] || `${process.env.REPL_ID}.id.replit.app`;
+    const host = process.env.BASE_URL;
     console.log("Registering Discord Strategy...");
+    console.log("HOST VALUE:", process.env.BASE_URL);
     passport.use(new DiscordStrategy({
       clientID: process.env.DISCORD_CLIENT_ID,
       clientSecret: process.env.DISCORD_CLIENT_SECRET,
-      callbackURL: `https://${host}/api/auth/discord/callback`,
+      callbackURL: `${host}/api/auth/discord/callback`,
       scope: ['identify', 'guilds']
     }, (accessToken, refreshToken, profile, done) => {
       return done(null, profile);

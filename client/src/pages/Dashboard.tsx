@@ -116,6 +116,7 @@ export default function Dashboard() {
     onSuccess: () => {
       queryClient.setQueryData(["/api/user"], null);
       toast({ title: "Logged out", description: "You have been signed out of the dashboard." });
+      window.location.reload();
     },
   });
 

@@ -18,11 +18,16 @@ export async function registerRoutes(
 ): Promise<Server> {
 
   app.use(session({
-    cookie: { maxAge: 86400000 },
+    cookie: { 
+      maxAge: 86400000 * 7, // 7 days
+      secure: process.env.NODE_ENV === 'production',
+      httpOnly: true,
+      sameSite: 'lax'
+    },
     store: new SessionStore({
       checkPeriod: 86400000
     }),
-    resave: false,
+    resave: true,
     saveUninitialized: false,
     secret: process.env.SESSION_SECRET || 'keyboard cat'
   }));
@@ -338,12 +343,35 @@ export async function registerRoutes(
 
   app.get('/api/stats', async (req, res) => {
     try {
-      const allUsers = await storage.getUsers();
-      const verifiedCount = allUsers.filter(u => u.isSubscribed).length;
+      const VERIFIED_ROLE_ID = "1194335353381867541";
+      const UNVERIFIED_ROLE_ID = "1287746149029118034";
+      
+      let verifiedCount = 0;
+      let unverifiedCount = 0;
+      let totalMembers = 0;
+      
+      if (client.isReady()) {
+        const guild = client.guilds.cache.first();
+        if (guild) {
+          await guild.members.fetch();
+          guild.members.cache.forEach(member => {
+            if (member.user.bot) return;
+            totalMembers++;
+            const hasVerified = member.roles.cache.has(VERIFIED_ROLE_ID);
+            const hasUnverified = member.roles.cache.has(UNVERIFIED_ROLE_ID);
+            if (hasVerified && !hasUnverified) {
+              verifiedCount++;
+            } else {
+              unverifiedCount++;
+            }
+          });
+        }
+      }
+      
       res.json({
-        totalUsers: allUsers.length,
+        totalUsers: totalMembers,
         verifiedUsers: verifiedCount,
-        unverifiedUsers: allUsers.length - verifiedCount
+        unverifiedUsers: unverifiedCount
       });
     } catch (e) {
       console.error("Stats Error:", e);
@@ -353,25 +381,32 @@ export async function registerRoutes(
 
   app.get('/api/verified-users', async (req, res) => {
     try {
-      const allUsers = await storage.getUsers();
-      const verifiedUsers = allUsers.filter(u => u.isSubscribed);
+      const VERIFIED_ROLE_ID = "1194335353381867541";
+      const UNVERIFIED_ROLE_ID = "1287746149029118034";
       
-      const usersWithDetails = await Promise.all(verifiedUsers.map(async (u) => {
-        try {
-          const discordUser = await client.users.fetch(u.discordId);
-          return {
-            ...u,
-            username: discordUser.username
-          };
-        } catch (e) {
-          return {
-            ...u,
-            username: 'Unknown User'
-          };
+      const verifiedUsers: any[] = [];
+      
+      if (client.isReady()) {
+        const guild = client.guilds.cache.first();
+        if (guild) {
+          await guild.members.fetch();
+          guild.members.cache.forEach(member => {
+            if (member.user.bot) return;
+            const hasVerified = member.roles.cache.has(VERIFIED_ROLE_ID);
+            const hasUnverified = member.roles.cache.has(UNVERIFIED_ROLE_ID);
+            if (hasVerified && !hasUnverified) {
+              verifiedUsers.push({
+                id: member.id,
+                discordId: member.id,
+                username: member.user.username,
+                isSubscribed: true
+              });
+            }
+          });
         }
-      }));
+      }
       
-      res.json(usersWithDetails);
+      res.json(verifiedUsers);
     } catch (e) {
       console.error("Verified Users Error:", e);
       res.status(500).json({ message: "Internal server error" });

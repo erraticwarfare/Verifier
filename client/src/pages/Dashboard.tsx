@@ -225,16 +225,22 @@ export default function Dashboard() {
               { id: "channels", label: "Active Channels", icon: MessageSquare },
               { id: "logs", label: "Live Output", icon: Terminal },
               { id: "settings", label: "Configuration", icon: Settings },
-            ].map((item) => (
-              <Button
+            ].map((item, i) => (
+              <motion.div
                 key={item.id}
-                variant={activeTab === item.id ? "secondary" : "ghost"}
-                className={`w-full justify-start gap-3 h-11 rounded-xl transition-all ${activeTab === item.id ? "bg-primary/10 text-primary hover:bg-primary/15" : "text-muted-foreground hover:text-foreground"}`}
-                onClick={() => setActiveTab(item.id)}
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.3, delay: i * 0.05 }}
               >
-                <item.icon className="w-4 h-4" />
-                <span className="font-medium">{item.label}</span>
-              </Button>
+                <Button
+                  variant={activeTab === item.id ? "secondary" : "ghost"}
+                  className={`w-full justify-start gap-3 h-11 rounded-xl transition-all ${activeTab === item.id ? "bg-primary/10 text-primary hover:bg-primary/15" : "text-muted-foreground hover:text-foreground"}`}
+                  onClick={() => setActiveTab(item.id)}
+                >
+                  <item.icon className="w-4 h-4" />
+                  <span className="font-medium">{item.label}</span>
+                </Button>
+              </motion.div>
             ))}
           </nav>
 
@@ -271,18 +277,27 @@ export default function Dashboard() {
         <main className="flex-1 p-6 md:p-10 lg:p-12 space-y-10 overflow-y-auto">
           
           <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
+            <motion.div 
+              initial={{ opacity: 0, x: -20 }} 
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.5, ease: "easeOut" }}
+            >
               <h1 className="text-3xl font-bold tracking-tight">{greeting}, {activeUser.username}!</h1>
               <p className="text-muted-foreground">Admin panel synchronized. System time: {new Date().toLocaleTimeString()}</p>
             </motion.div>
 
-            <div className="flex items-center gap-4">
+            <motion.div 
+              className="flex items-center gap-4"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.5, ease: "easeOut", delay: 0.2 }}
+            >
               <ThemeToggle />
               <div className="flex items-center gap-3 bg-card/50 backdrop-blur-sm border border-border px-4 py-2 rounded-xl">
                 <div className={`w-2 h-2 rounded-full ${isOnline ? "bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]" : "bg-red-500"}`} />
                 <span className="text-sm font-medium">{statusText}</span>
               </div>
-            </div>
+            </motion.div>
           </header>
 
           <AnimatePresence mode="wait">
@@ -296,54 +311,32 @@ export default function Dashboard() {
               >
                 {/* Metrics */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                  <Card className="border-none shadow-sm bg-card/40 hover:bg-card/60 transition-colors">
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                        <Users className="w-4 h-4" />
-                        Total Members
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="text-2xl font-bold">{statsData?.totalUsers || 0}</div>
-                      <p className="text-xs text-muted-foreground mt-1">Authenticated via system</p>
-                    </CardContent>
-                  </Card>
-                  <Card className="border-none shadow-sm bg-card/40 hover:bg-card/60 transition-colors">
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                        <ShieldCheck className="w-4 h-4" />
-                        Verified
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="text-2xl font-bold text-green-500">{statsData?.verifiedUsers || 0}</div>
-                      <p className="text-xs text-muted-foreground mt-1">Active subscribers</p>
-                    </CardContent>
-                  </Card>
-                  <Card className="border-none shadow-sm bg-card/40 hover:bg-card/60 transition-colors">
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                        <Activity className="w-4 h-4" />
-                        Bot Connections
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="text-2xl font-bold">{statusData?.guilds || 0}</div>
-                      <p className="text-xs text-muted-foreground mt-1">Active guilds</p>
-                    </CardContent>
-                  </Card>
-                  <Card className="border-none shadow-sm bg-card/40 hover:bg-card/60 transition-colors">
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                        <Zap className="w-4 h-4" />
-                        Latency
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="text-2xl font-bold">24ms</div>
-                      <p className="text-xs text-muted-foreground mt-1">Real-time sync</p>
-                    </CardContent>
-                  </Card>
+                  {[
+                    { title: "Total Members", value: statsData?.totalUsers || 0, icon: Users, sub: "Authenticated via system", color: "" },
+                    { title: "Verified", value: statsData?.verifiedUsers || 0, icon: ShieldCheck, sub: "Active subscribers", color: "text-green-500" },
+                    { title: "Bot Connections", value: statusData?.guilds || 0, icon: Activity, sub: "Active guilds", color: "" },
+                    { title: "Latency", value: "24ms", icon: Zap, sub: "Real-time sync", color: "" }
+                  ].map((stat, i) => (
+                    <motion.div
+                      key={stat.title}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.4, delay: i * 0.1 }}
+                    >
+                      <Card className="border-none shadow-sm bg-card/40 hover:bg-card/60 transition-colors">
+                        <CardHeader className="pb-2">
+                          <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                            <stat.icon className="w-4 h-4" />
+                            {stat.title}
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className={`text-2xl font-bold ${stat.color}`}>{stat.value}</div>
+                          <p className="text-xs text-muted-foreground mt-1">{stat.sub}</p>
+                        </CardContent>
+                      </Card>
+                    </motion.div>
+                  ))}
                 </div>
 
                 {/* Main Grid */}

@@ -80,7 +80,45 @@ export async function registerRoutes(
   app.get('/api/auth/discord/callback', passport.authenticate('discord', {
     failureRedirect: '/login'
   }), (req, res) => {
-    res.redirect('/');
+    const user = req.user as any;
+    const guildId = process.env.GUILD_ID;
+    
+    // Check if user has Administrator permissions (0x8) globally or in ANY guild
+    const isAdmin = user.guilds?.some((g: any) => 
+      (BigInt(g.permissions) & BigInt(0x8)) === BigInt(0x8)
+    );
+
+    if (isAdmin) {
+      res.redirect('/');
+    } else {
+      req.logout(() => {
+        res.status(403).send(`
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <title>Access Denied</title>
+            <style>
+              body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #0f172a; color: white; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+              .card { background-color: #1e293b; padding: 2rem; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); text-align: center; max-width: 400px; border: 1px solid #334155; }
+              .icon { font-size: 3rem; margin-bottom: 1rem; }
+              h1 { margin: 0 0 1rem; font-size: 1.5rem; color: #f87171; }
+              p { color: #94a3b8; line-height: 1.5; margin-bottom: 2rem; }
+              .button { background-color: #3b82f6; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; text-decoration: none; font-weight: 600; transition: background-color 0.2s; display: inline-block; }
+              .button:hover { background-color: #2563eb; }
+            </style>
+          </head>
+          <body>
+            <div class="card">
+              <div class="icon">🚫</div>
+              <h1>Access Denied</h1>
+              <p>You do not have Administrator permissions in the Discord server. Only server administrators can access this dashboard.</p>
+              <a href="/" class="button">Back to Home</a>
+            </div>
+          </body>
+          </html>
+        `);
+      });
+    }
   });
 
   app.get('/api/user', (req, res) => {

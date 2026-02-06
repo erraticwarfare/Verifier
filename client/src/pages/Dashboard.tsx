@@ -65,7 +65,19 @@ export default function Dashboard() {
   const [showBypassDialog, setShowBypassDialog] = useState(false);
   const [bypassPassword, setBypassPassword] = useState("");
   const [isBypassed, setIsBypassed] = useState(false);
+  const [selectedGuild, setSelectedGuild] = useState<string | null>(null);
   const { toast } = useToast();
+
+  useEffect(() => {
+    // Check if a guild was already selected in this session
+    const savedGuild = localStorage.getItem("selected_guild_id");
+    if (savedGuild) setSelectedGuild(savedGuild);
+  }, []);
+
+  const handleGuildSelect = (guildId: string) => {
+    setSelectedGuild(guildId);
+    localStorage.setItem("selected_guild_id", guildId);
+  };
 
   useEffect(() => {
     const hour = new Date().getHours();
@@ -121,34 +133,61 @@ export default function Dashboard() {
   });
 
   // Simple permission check: Any staff member (authenticated via Discord) or the Bypass user can access
-  const isAdmin = !!user || isBypassed;
-
-  const isOnline = statusData?.online ?? false;
-  const statusText = isOnline ? "Active" : "Disconnected";
-
+  const isAuthenticated = !!user || isBypassed;
+  
   if (isUserLoading) return <div className="min-h-screen flex items-center justify-center"><Activity className="animate-spin" /></div>;
 
-  if (!isAdmin) {
+  if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center space-y-8 relative">
-        <div className="w-20 h-20 rounded-2xl bg-primary flex items-center justify-center shadow-2xl shadow-primary/40">
-          <Bot className="w-12 h-12 text-primary-foreground" />
-        </div>
-        <div className="space-y-2">
-          <h1 className="text-4xl font-bold tracking-tight">Staff Portal</h1>
-          <p className="text-muted-foreground max-w-sm mx-auto text-lg">Secure administrator access for FloGaming Bot systems.</p>
-        </div>
-        <Button size="lg" className="h-14 px-8 rounded-2xl gap-3 font-bold text-lg hover:scale-105 transition-transform" onClick={() => window.location.href = "/api/auth/discord"}>
-          <LogIn className="w-6 h-6" />
-          Login with Discord
-        </Button>
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center space-y-8 relative overflow-hidden">
+        {/* Animated background blobs */}
+        <div className="absolute top-0 -left-4 w-72 h-72 bg-primary/20 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob" />
+        <div className="absolute top-0 -right-4 w-72 h-72 bg-blue-500/20 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob animation-delay-2000" />
+        <div className="absolute -bottom-8 left-20 w-72 h-72 bg-purple-500/20 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob animation-delay-4000" />
+
+        <motion.div 
+          initial={{ scale: 0.8, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          className="w-24 h-24 rounded-3xl bg-primary flex items-center justify-center shadow-2xl shadow-primary/40 relative z-10"
+        >
+          <Bot className="w-14 h-14 text-primary-foreground" />
+        </motion.div>
+        
+        <motion.div 
+          initial={{ y: 20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ delay: 0.2 }}
+          className="space-y-4 relative z-10"
+        >
+          <h1 className="text-5xl md:text-6xl font-extrabold tracking-tighter">
+            The Dashboard for <br />
+            <span className="bg-gradient-to-r from-primary via-blue-400 to-indigo-500 bg-clip-text text-transparent animate-gradient-x">Verifier Bot</span>
+          </h1>
+          <p className="text-muted-foreground max-w-sm mx-auto text-lg font-medium">Secure administrator access for the Verifier bot ecosystem.</p>
+        </motion.div>
+
+        <motion.div
+          initial={{ y: 20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ delay: 0.4 }}
+          className="relative z-10"
+        >
+          <Button 
+            size="lg" 
+            className="h-16 px-10 rounded-2xl gap-3 font-bold text-xl hover:scale-105 active:scale-95 transition-all shadow-xl shadow-primary/20 group" 
+            onClick={() => window.location.href = "/api/auth/discord"}
+          >
+            <LogIn className="w-6 h-6 group-hover:rotate-12 transition-transform" />
+            Login with Discord
+          </Button>
+        </motion.div>
 
         {/* Secret Bypass Button */}
         <div className="absolute bottom-4 right-4">
           <Button 
             variant="ghost" 
             size="sm" 
-            className="text-[10px] opacity-20 hover:opacity-100" 
+            className="text-[10px] opacity-10 hover:opacity-50 transition-opacity" 
             onClick={() => setShowBypassDialog(true)}
           >
             Bypass
@@ -156,34 +195,97 @@ export default function Dashboard() {
         </div>
 
         {showBypassDialog && (
-          <div className="fixed inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center z-50">
-            <Card className="w-80 p-6 space-y-4">
-              <CardTitle>Bypass Access</CardTitle>
-              <input 
-                type="password" 
-                placeholder="Enter password..." 
-                className="w-full p-2 bg-muted rounded border"
-                value={bypassPassword}
-                onChange={(e) => setBypassPassword(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && bypassPassword === "FlogamingGG!12") {
-                    setIsBypassed(true);
-                  }
-                }}
-              />
-              <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => setShowBypassDialog(false)}>Cancel</Button>
-                <Button onClick={() => {
-                  if (bypassPassword === "FlogamingGG!12") {
-                    setIsBypassed(true);
-                  } else {
-                    toast({ variant: "destructive", title: "Incorrect password" });
-                  }
-                }}>Confirm</Button>
-              </div>
-            </Card>
+          <div className="fixed inset-0 bg-background/80 backdrop-blur-md flex items-center justify-center z-50 p-4">
+            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
+              <Card className="w-full max-w-sm p-8 space-y-6 shadow-2xl border-primary/20">
+                <CardHeader className="p-0 text-center">
+                  <CardTitle className="text-2xl font-bold">Bypass Access</CardTitle>
+                  <CardDescription>Enter the developer passkey to skip OAuth.</CardDescription>
+                </CardHeader>
+                <div className="space-y-4">
+                  <input 
+                    type="password" 
+                    placeholder="Enter password..." 
+                    className="w-full h-12 px-4 bg-muted rounded-xl border border-border focus:ring-2 focus:ring-primary outline-none transition-all"
+                    value={bypassPassword}
+                    onChange={(e) => setBypassPassword(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && bypassPassword === "FlogamingGG!12") {
+                        setIsBypassed(true);
+                      }
+                    }}
+                  />
+                  <div className="flex gap-3">
+                    <Button variant="outline" className="flex-1 h-12 rounded-xl" onClick={() => setShowBypassDialog(false)}>Cancel</Button>
+                    <Button className="flex-1 h-12 rounded-xl" onClick={() => {
+                      if (bypassPassword === "FlogamingGG!12") {
+                        setIsBypassed(true);
+                      } else {
+                        toast({ variant: "destructive", title: "Incorrect password" });
+                      }
+                    }}>Confirm</Button>
+                  </div>
+                </div>
+              </Card>
+            </motion.div>
           </div>
         )}
+      </div>
+    );
+  }
+
+  if (isAuthenticated && !selectedGuild && user?.guilds) {
+    return (
+      <div className="min-h-screen bg-background p-6 md:p-12 flex flex-col items-center justify-center space-y-12">
+        <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className="text-center space-y-4">
+          <h1 className="text-4xl font-black tracking-tight">Select a Server</h1>
+          <p className="text-muted-foreground text-lg">Choose a server to manage its verification settings.</p>
+        </motion.div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl w-full">
+          {user.guilds.map((guild: any, i: number) => {
+            const isAccessible = guild.isAdmin && guild.botInGuild;
+            return (
+              <motion.div
+                key={guild.id}
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: i * 0.05 }}
+              >
+                <Card 
+                  className={`group relative overflow-hidden transition-all duration-300 border-2 ${isAccessible ? "hover:border-primary cursor-pointer hover:shadow-2xl hover:shadow-primary/10 hover:-translate-y-1" : "opacity-40 grayscale pointer-events-none border-transparent"}`}
+                  onClick={() => isAccessible && handleGuildSelect(guild.id)}
+                >
+                  <CardHeader className="flex flex-row items-center gap-4 space-y-0">
+                    <div className="w-16 h-16 rounded-2xl bg-muted border-2 border-border overflow-hidden flex-shrink-0 relative">
+                      {guild.icon ? (
+                        <img src={`https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png`} alt={guild.name} className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center bg-primary/10 text-primary font-black text-2xl">{guild.name[0]}</div>
+                      )}
+                      {!isAccessible && (
+                        <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
+                          <ShieldCheck className="w-6 h-6 text-white/40" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <CardTitle className="text-lg font-bold truncate">{guild.name}</CardTitle>
+                      <CardDescription className="text-xs font-semibold uppercase tracking-wider">
+                        {guild.isAdmin ? (guild.botInGuild ? "Active" : "Bot Missing") : "Unauthorized"}
+                      </CardDescription>
+                    </div>
+                  </CardHeader>
+                  <div className={`h-1 w-full bg-primary transform origin-left transition-transform duration-500 scale-x-0 ${isAccessible && "group-hover:scale-x-100"}`} />
+                </Card>
+              </motion.div>
+            );
+          })}
+        </div>
+
+        <Button variant="ghost" className="gap-2 text-muted-foreground" onClick={() => logoutMutation.mutate()}>
+          <LogOut className="w-4 h-4" /> Sign out
+        </Button>
       </div>
     );
   }

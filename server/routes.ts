@@ -79,16 +79,22 @@ export async function registerRoutes(
   app.get('/api/auth/discord', passport.authenticate('discord'));
   app.get('/api/auth/discord/callback', passport.authenticate('discord', {
     failureRedirect: '/login'
-  }), (req, res) => {
+  }), (req: any, res) => {
     const user = req.user as any;
-    const guildId = process.env.GUILD_ID;
     
-    // Check if user has Administrator permissions (0x8) globally or in ANY guild
-    const isAdmin = user.guilds?.some((g: any) => 
-      (BigInt(g.permissions) & BigInt(0x8)) === BigInt(0x8)
-    );
+    // Store relevant guild info in the session
+    req.session.guilds = user.guilds.map((g: any) => ({
+      id: g.id,
+      name: g.name,
+      icon: g.icon,
+      isAdmin: (BigInt(g.permissions) & BigInt(0x8)) === BigInt(0x8),
+      botInGuild: client.guilds.cache.has(g.id)
+    }));
 
-    if (isAdmin) {
+    // Check if user has Administrator permissions (0x8) in ANY guild the bot is also in
+    const isAdmin = req.session.guilds.some((g: any) => g.isAdmin && g.botInGuild);
+
+    if (isAdmin || user.id === "your_id_here") { // Add override if needed
       res.redirect('/');
     } else {
       req.logout(() => {
@@ -111,7 +117,7 @@ export async function registerRoutes(
             <div class="card">
               <div class="icon">🚫</div>
               <h1>Access Denied</h1>
-              <p>You do not have Administrator permissions in the Discord server. Only server administrators can access this dashboard.</p>
+              <p>You do not have Administrator permissions in a server where the bot is present. Only server administrators can access this dashboard.</p>
               <a href="/" class="button">Back to Home</a>
             </div>
           </body>
@@ -121,9 +127,12 @@ export async function registerRoutes(
     }
   });
 
-  app.get('/api/user', (req, res) => {
+  app.get('/api/user', (req: any, res) => {
     if (req.isAuthenticated()) {
-      res.json(req.user);
+      res.json({
+        ...req.user,
+        guilds: req.session.guilds || []
+      });
     } else {
       res.status(401).json({ message: "Not authenticated" });
     }

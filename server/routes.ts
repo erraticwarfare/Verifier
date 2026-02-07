@@ -94,37 +94,7 @@ export async function registerRoutes(
     // Check if user has Administrator permissions (0x8) in ANY guild the bot is also in
     const isAdmin = req.session.guilds.some((g: any) => g.isAdmin && g.botInGuild);
 
-    if (isAdmin || user.id === "your_id_here") { // Add override if needed
-      res.redirect('/');
-    } else {
-      req.logout(() => {
-        res.status(403).send(`
-          <!DOCTYPE html>
-          <html>
-          <head>
-            <title>Access Denied</title>
-            <style>
-              body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #0f172a; color: white; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
-              .card { background-color: #1e293b; padding: 2rem; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); text-align: center; max-width: 400px; border: 1px solid #334155; }
-              .icon { font-size: 3rem; margin-bottom: 1rem; }
-              h1 { margin: 0 0 1rem; font-size: 1.5rem; color: #f87171; }
-              p { color: #94a3b8; line-height: 1.5; margin-bottom: 2rem; }
-              .button { background-color: #3b82f6; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; text-decoration: none; font-weight: 600; transition: background-color 0.2s; display: inline-block; }
-              .button:hover { background-color: #2563eb; }
-            </style>
-          </head>
-          <body>
-            <div class="card">
-              <div class="icon">🚫</div>
-              <h1>Access Denied</h1>
-              <p>You do not have Administrator permissions in a server where the bot is present. Only server administrators can access this dashboard.</p>
-              <a href="/" class="button">Back to Home</a>
-            </div>
-          </body>
-          </html>
-        `);
-      });
-    }
+    res.redirect('/');
   });
 
   app.get('/api/user', (req: any, res) => {

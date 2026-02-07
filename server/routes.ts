@@ -370,7 +370,17 @@ export async function registerRoutes(
       if (client.isReady()) {
         const guild = client.guilds.cache.first();
         if (guild) {
-          await guild.members.fetch();
+          // Check if members are already cached to avoid heavy fetch
+          if (guild.memberCount > 0 && guild.members.cache.size < guild.memberCount) {
+            await guild.members.fetch().catch(e => {
+              if (e.code === 50035 || e.message?.includes('rate limited')) {
+                console.warn("Rate limited during members fetch, using cache");
+              } else {
+                throw e;
+              }
+            });
+          }
+          
           guild.members.cache.forEach(member => {
             if (member.user.bot) return;
             totalMembers++;
@@ -406,7 +416,10 @@ export async function registerRoutes(
       if (client.isReady()) {
         const guild = client.guilds.cache.first();
         if (guild) {
-          await guild.members.fetch();
+          // Use cache if possible to avoid rate limits
+          if (guild.memberCount > 0 && guild.members.cache.size < guild.memberCount) {
+            await guild.members.fetch().catch(() => console.warn("Rate limited in verified-users, using cache"));
+          }
           guild.members.cache.forEach(member => {
             if (member.user.bot) return;
             const hasVerified = member.roles.cache.has(VERIFIED_ROLE_ID);

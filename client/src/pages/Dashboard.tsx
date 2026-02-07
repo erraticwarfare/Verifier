@@ -132,9 +132,13 @@ export default function Dashboard() {
     },
   });
 
+  const isOnline = statusData?.online || false;
+  const statusText = isOnline ? "Connected" : "Reconnecting...";
+
   // Simple permission check: Any staff member (authenticated via Discord) or the Bypass user can access
   const isAuthenticated = !!user || isBypassed;
-  
+  const isDashboardAdmin = isBypassed || (user?.guilds?.some((g: any) => g.isAdmin && g.botInGuild));
+
   if (isUserLoading) return <div className="min-h-screen flex items-center justify-center"><Activity className="animate-spin" /></div>;
 
   if (!isAuthenticated) {
@@ -175,7 +179,7 @@ export default function Dashboard() {
           <Button 
             size="lg" 
             className="h-16 px-10 rounded-2xl gap-3 font-bold text-xl hover:scale-105 active:scale-95 transition-all shadow-xl shadow-primary/20 group" 
-            onClick={() => window.location.href = "/api/auth/discord"}
+            onClick={() => window.open("/api/auth/discord", "_blank")}
           >
             <LogIn className="w-6 h-6 group-hover:rotate-12 transition-transform" />
             Login with Discord
@@ -234,7 +238,8 @@ export default function Dashboard() {
     );
   }
 
-  if (isAuthenticated && !selectedGuild && user?.guilds) {
+  if (isAuthenticated && !selectedGuild) {
+    const guilds = user?.guilds || [];
     return (
       <div className="min-h-screen bg-background p-6 md:p-12 flex flex-col items-center justify-center space-y-12">
         <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className="text-center space-y-4">
@@ -243,7 +248,7 @@ export default function Dashboard() {
         </motion.div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl w-full">
-          {user.guilds.map((guild: any, i: number) => {
+          {guilds.length > 0 ? guilds.map((guild: any, i: number) => {
             const isAccessible = guild.isAdmin && guild.botInGuild;
             return (
               <motion.div
@@ -280,7 +285,14 @@ export default function Dashboard() {
                 </Card>
               </motion.div>
             );
-          })}
+          }) : (
+            <div className="col-span-full text-center p-12 bg-card/30 rounded-3xl border-2 border-dashed border-border">
+              <p className="text-muted-foreground">No servers found. Make sure the bot is in your server.</p>
+              {isBypassed && (
+                <Button className="mt-4" onClick={() => handleGuildSelect("bypass")}>Continue to Bypass Dashboard</Button>
+              )}
+            </div>
+          )}
         </div>
 
         <Button variant="ghost" className="gap-2 text-muted-foreground" onClick={() => logoutMutation.mutate()}>
@@ -594,160 +606,62 @@ export default function Dashboard() {
             )}
 
             {activeTab === "settings" && (
-              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="max-w-3xl mx-auto space-y-8">
-                <Card className="border-border/50 bg-card/30 backdrop-blur-sm p-8 space-y-10">
-                  <div className="space-y-6">
-                    <h3 className="text-xl font-bold flex items-center gap-2 text-primary">
-                      <ShieldCheck className="w-5 h-5" />
-                      Verification Logic
-                    </h3>
-                    <div className="grid gap-6">
-                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
-                        <div>
-                          <p className="font-semibold">Automated OAuth Verification</p>
-                          <p className="text-xs text-muted-foreground">Force users to verify via Google API.</p>
-                        </div>
-                        <Switch
-                          data-testid="switch-auto-verify"
-                          checked={settings?.autoVerify ?? true}
-                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ autoVerify: checked })}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
-                        <div>
-                          <p className="font-semibold">Manual Review Fallback</p>
-                          <p className="text-xs text-muted-foreground">Allow users to upload screenshots if automated link fails.</p>
-                        </div>
-                        <Switch
-                          data-testid="switch-manual-review"
-                          checked={settings?.manualReview ?? true}
-                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ manualReview: checked })}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
-                        <div>
-                          <p className="font-semibold">Role Sync</p>
-                          <p className="text-xs text-muted-foreground">Automatically sync verified roles when users rejoin.</p>
-                        </div>
-                        <Switch
-                          data-testid="switch-role-sync"
-                          checked={settings?.roleSync ?? true}
-                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ roleSync: checked })}
-                        />
-                      </div>
-                    </div>
+              <motion.div 
+                key="settings"
+                initial={{ opacity: 0, scale: 0.98 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.98 }}
+                className="space-y-8"
+              >
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-2xl font-bold">System Modules</h2>
+                    <p className="text-muted-foreground">Configure and manage bot functionality modules.</p>
                   </div>
+                  {!isDashboardAdmin && (
+                    <Badge variant="outline" className="text-yellow-500 border-yellow-500/20 bg-yellow-500/5 px-3 py-1">
+                      <ShieldCheck className="w-3 h-3 mr-2" /> Read Only Access
+                    </Badge>
+                  )}
+                </div>
 
-                  <Separator className="opacity-30" />
-
-                  <div className="space-y-6">
-                    <h3 className="text-xl font-bold flex items-center gap-2 text-primary">
-                      <Bot className="w-5 h-5" />
-                      Interaction Behavior
-                    </h3>
-                    <div className="grid gap-6">
-                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
-                        <div>
-                          <p className="font-semibold">Ephemeral Interaction Responses</p>
-                          <p className="text-xs text-muted-foreground">Ensure verification buttons only reply privately to the user.</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                  {[
+                    { key: "autoVerify", label: "Auto Verification", icon: Zap, description: "Automatically verify subscribers when they link their account." },
+                    { key: "manualReview", label: "Manual Review", icon: ShieldCheck, description: "Enable staff review queue for manual screenshot submissions." },
+                    { key: "ephemeralResponses", label: "Stealth Mode", icon: Bell, description: "Use ephemeral (private) responses for verification interactions." },
+                    { key: "smartCleanup", label: "Smart Cleanup", icon: RefreshCw, description: "Automatically delete old verification messages to keep channels clean." },
+                    { key: "welcomeMessages", label: "Welcome System", icon: MessageSquare, description: "Send automated welcome messages to newly verified members." },
+                    { key: "staffLogging", label: "Staff Audit", icon: Terminal, description: "Log all verification attempts and staff actions to the logs channel." },
+                    { key: "streakTracking", label: "Chat Streaks", icon: Heart, description: "Track and display daily chat streaks for active server members." },
+                    { key: "dmNotifications", label: "DM Alerts", icon: Bell, description: "Notify users via DM when their verification status changes." },
+                    { key: "roleSync", label: "Role Guardian", icon: ShieldCheck, description: "Force synchronize Discord roles with verified subscription status." },
+                    { key: "debugMode", label: "Debug Engine", icon: Bug, description: "Enable verbose system logging for troubleshooting (Developer only)." }
+                  ].map((module) => (
+                    <Card key={module.key} className="overflow-hidden bg-card/30 border-border/50 hover:border-primary/50 transition-all group">
+                      <CardHeader className="flex flex-row items-center justify-between pb-2">
+                        <div className="flex items-center gap-3">
+                          <div className={`p-2 rounded-lg bg-primary/10 text-primary group-hover:scale-110 transition-transform`}>
+                            <module.icon className="w-5 h-5" />
+                          </div>
+                          <CardTitle className="text-lg">{module.label}</CardTitle>
                         </div>
-                        <Switch
-                          data-testid="switch-ephemeral-responses"
-                          checked={settings?.ephemeralResponses ?? true}
-                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ ephemeralResponses: checked })}
+                        <Switch 
+                          checked={(settings as any)?.[module.key] || false}
+                          disabled={!isDashboardAdmin || updateSettingsMutation.isPending}
+                          onCheckedChange={(checked) => {
+                            updateSettingsMutation.mutate({ [module.key]: checked });
+                          }}
                         />
-                      </div>
-                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
-                        <div>
-                          <p className="font-semibold">Smart Channel Clean-up</p>
-                          <p className="text-xs text-muted-foreground">Automatically delete verification attempts after 2 seconds.</p>
-                        </div>
-                        <Switch
-                          data-testid="switch-smart-cleanup"
-                          checked={settings?.smartCleanup ?? true}
-                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ smartCleanup: checked })}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <Separator className="opacity-30" />
-
-                  <div className="space-y-6">
-                    <h3 className="text-xl font-bold flex items-center gap-2 text-primary">
-                      <Bell className="w-5 h-5" />
-                      Notifications
-                    </h3>
-                    <div className="grid gap-6">
-                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
-                        <div>
-                          <p className="font-semibold">Welcome Messages</p>
-                          <p className="text-xs text-muted-foreground">Send greeting to new members in the welcome channel.</p>
-                        </div>
-                        <Switch
-                          data-testid="switch-welcome-messages"
-                          checked={settings?.welcomeMessages ?? true}
-                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ welcomeMessages: checked })}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
-                        <div>
-                          <p className="font-semibold">DM Notifications</p>
-                          <p className="text-xs text-muted-foreground">Send direct messages to users about verification status changes.</p>
-                        </div>
-                        <Switch
-                          data-testid="switch-dm-notifications"
-                          checked={settings?.dmNotifications ?? true}
-                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ dmNotifications: checked })}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <Separator className="opacity-30" />
-
-                  <div className="space-y-6">
-                    <h3 className="text-xl font-bold flex items-center gap-2 text-primary">
-                      <Activity className="w-5 h-5" />
-                      Tracking & Logs
-                    </h3>
-                    <div className="grid gap-6">
-                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
-                        <div>
-                          <p className="font-semibold">Staff Logging</p>
-                          <p className="text-xs text-muted-foreground">Log system events and verification actions to staff channel.</p>
-                        </div>
-                        <Switch
-                          data-testid="switch-staff-logging"
-                          checked={settings?.staffLogging ?? true}
-                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ staffLogging: checked })}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
-                        <div>
-                          <p className="font-semibold">Streak Tracking</p>
-                          <p className="text-xs text-muted-foreground">Track daily chat streaks for active members.</p>
-                        </div>
-                        <Switch
-                          data-testid="switch-streak-tracking"
-                          checked={settings?.streakTracking ?? true}
-                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ streakTracking: checked })}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between p-4 rounded-xl bg-background/40 border border-border/30">
-                        <div>
-                          <p className="font-semibold">Debug Mode</p>
-                          <p className="text-xs text-muted-foreground">Enable verbose logging for troubleshooting issues.</p>
-                        </div>
-                        <Switch
-                          data-testid="switch-debug-mode"
-                          checked={settings?.debugMode ?? false}
-                          onCheckedChange={(checked) => updateSettingsMutation.mutate({ debugMode: checked })}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </Card>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-sm text-muted-foreground leading-relaxed">
+                          {module.description}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
               </motion.div>
             )}
           </AnimatePresence>

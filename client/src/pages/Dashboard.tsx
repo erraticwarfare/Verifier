@@ -79,6 +79,8 @@ export default function Dashboard() {
     localStorage.setItem("selected_guild_id", guildId);
   };
 
+  const [bypassGuildId, setBypassGuildId] = useState("");
+
   useEffect(() => {
     const hour = new Date().getHours();
     if (hour < 12) setGreeting("Good morning");
@@ -204,9 +206,16 @@ export default function Dashboard() {
               <Card className="w-full max-w-sm p-8 space-y-6 shadow-2xl border-primary/20">
                 <CardHeader className="p-0 text-center">
                   <CardTitle className="text-2xl font-bold">Bypass Access</CardTitle>
-                  <CardDescription>Enter the developer passkey to skip OAuth.</CardDescription>
+                  <CardDescription>Enter the developer passkey and target server ID.</CardDescription>
                 </CardHeader>
                 <div className="space-y-4">
+                  <input 
+                    type="text" 
+                    placeholder="Discord Server ID..." 
+                    className="w-full h-12 px-4 bg-muted rounded-xl border border-border focus:ring-2 focus:ring-primary outline-none transition-all"
+                    value={bypassGuildId}
+                    onChange={(e) => setBypassGuildId(e.target.value)}
+                  />
                   <input 
                     type="password" 
                     placeholder="Enter password..." 
@@ -214,7 +223,7 @@ export default function Dashboard() {
                     value={bypassPassword}
                     onChange={(e) => setBypassPassword(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && bypassPassword === "FlogamingGG!12") {
+                      if (e.key === 'Enter' && (bypassPassword === "FlogamingGG!12" || bypassPassword === "IForgotThePass")) {
                         setIsBypassed(true);
                       }
                     }}
@@ -222,7 +231,7 @@ export default function Dashboard() {
                   <div className="flex gap-3">
                     <Button variant="outline" className="flex-1 h-12 rounded-xl" onClick={() => setShowBypassDialog(false)}>Cancel</Button>
                     <Button className="flex-1 h-12 rounded-xl" onClick={() => {
-                      if (bypassPassword === "FlogamingGG!12") {
+                      if (bypassPassword === "FlogamingGG!12" || bypassPassword === "IForgotThePass") {
                         setIsBypassed(true);
                       } else {
                         toast({ variant: "destructive", title: "Incorrect password" });
@@ -289,7 +298,7 @@ export default function Dashboard() {
             <div className="col-span-full text-center p-12 bg-card/30 rounded-3xl border-2 border-dashed border-border">
               <p className="text-muted-foreground">No servers found. Make sure the bot is in your server.</p>
               {isBypassed && (
-                <Button className="mt-4" onClick={() => handleGuildSelect("bypass")}>Continue to Bypass Dashboard</Button>
+                <Button className="mt-4" onClick={() => handleGuildSelect(bypassGuildId || "1194016111730098186")}>Continue to Bypass Dashboard</Button>
               )}
             </div>
           )}
@@ -338,6 +347,7 @@ export default function Dashboard() {
               { id: "verified", label: "Verified Users", icon: Users },
               { id: "channels", label: "Active Channels", icon: MessageSquare },
               { id: "logs", label: "Live Output", icon: Terminal },
+              { id: "commands", label: "Commands", icon: Terminal },
               { id: "settings", label: "Configuration", icon: Settings },
             ].map((item, i) => (
               <motion.div
@@ -605,6 +615,54 @@ export default function Dashboard() {
               </motion.div>
             )}
 
+            {activeTab === "commands" && (
+              <motion.div 
+                key="commands"
+                initial={{ opacity: 0, scale: 0.98 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.98 }}
+                className="space-y-8"
+              >
+                <div>
+                  <h2 className="text-2xl font-bold">Bot Commands</h2>
+                  <p className="text-muted-foreground">Enable or disable specific slash commands for this server.</p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                  {[
+                    { key: "cmd_verify", label: "/verify", description: "Core verification commands for members and staff." },
+                    { key: "cmd_streaks", label: "/streaks", description: "Allow members to check their daily chat streaks." },
+                    { key: "cmd_easteregg", label: "/easteregg", description: "Secret verified-only entertainment command." },
+                    { key: "cmd_history", label: "/history", description: "Staff command to check user verification logs." },
+                    { key: "cmd_status", label: "/status", description: "Check current bot and verification status." }
+                  ].map((cmd) => (
+                    <Card key={cmd.key} className="overflow-hidden bg-card/30 border-border/50 hover:border-primary/50 transition-all group">
+                      <CardHeader className="flex flex-row items-center justify-between pb-2">
+                        <div className="flex items-center gap-3">
+                          <div className="p-2 rounded-lg bg-primary/10 text-primary group-hover:scale-110 transition-transform">
+                            <Terminal className="w-5 h-5" />
+                          </div>
+                          <CardTitle className="text-lg">{cmd.label}</CardTitle>
+                        </div>
+                        <Switch 
+                          checked={(settings as any)?.[cmd.key] !== false}
+                          disabled={!isDashboardAdmin || updateSettingsMutation.isPending}
+                          onCheckedChange={(checked) => {
+                            updateSettingsMutation.mutate({ [cmd.key]: checked });
+                          }}
+                        />
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-sm text-muted-foreground leading-relaxed">
+                          {cmd.description}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+
             {activeTab === "settings" && (
               <motion.div 
                 key="settings"
@@ -661,6 +719,65 @@ export default function Dashboard() {
                       </CardContent>
                     </Card>
                   ))}
+                </div>
+
+                <div className="space-y-6">
+                  <h3 className="text-xl font-bold">Custom Channels</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {[
+                      { key: "verifyChannelId", label: "Verification Channel", description: "Where members go to verify." },
+                      { key: "welcomeChannelId", label: "Welcome Channel", description: "Where welcome messages are sent." },
+                      { key: "staffChannelId", label: "Staff Log Channel", description: "Where staff logs and reviews go." }
+                    ].map((chan) => (
+                      <Card key={chan.key} className="bg-card/30 border-border/50 p-6 space-y-4">
+                        <div>
+                          <CardTitle className="text-sm font-semibold">{chan.label}</CardTitle>
+                          <CardDescription>{chan.description}</CardDescription>
+                        </div>
+                        <div className="flex gap-2">
+                          <input 
+                            type="text" 
+                            className="flex-1 bg-background/50 border border-border/50 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary outline-none"
+                            placeholder="Channel ID (e.g. 123456789...)"
+                            defaultValue={(settings as any)?.[chan.key] || ""}
+                            onBlur={(e) => {
+                              if (isDashboardAdmin) {
+                                updateSettingsMutation.mutate({ [chan.key]: e.target.value });
+                              }
+                            }}
+                          />
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-6">
+                  <h3 className="text-xl font-bold">Custom Roles</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {[
+                      { key: "verifiedRoleId", label: "Verified Role", description: "Role assigned after successful verification." },
+                      { key: "unverifiedRoleId", label: "Unverified Role", description: "Role removed after verification." }
+                    ].map((role) => (
+                      <Card key={role.key} className="bg-card/30 border-border/50 p-6 space-y-4">
+                        <div>
+                          <CardTitle className="text-sm font-semibold">{role.label}</CardTitle>
+                          <CardDescription>{role.description}</CardDescription>
+                        </div>
+                        <input 
+                          type="text" 
+                          className="w-full bg-background/50 border border-border/50 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary outline-none"
+                          placeholder="Role ID..."
+                          defaultValue={(settings as any)?.[role.key] || ""}
+                          onBlur={(e) => {
+                            if (isDashboardAdmin) {
+                              updateSettingsMutation.mutate({ [role.key]: e.target.value });
+                            }
+                          }}
+                        />
+                      </Card>
+                    ))}
+                  </div>
                 </div>
               </motion.div>
             )}

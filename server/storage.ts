@@ -30,7 +30,7 @@ export interface Settings {
 export class DatabaseStorage implements IStorage {
   async getSettings(): Promise<Settings> {
     const allSettings = await db.select().from(settings);
-    const defaults: Settings = {
+    const defaults: any = {
       autoVerify: true,
       manualReview: true,
       ephemeralResponses: true,
@@ -41,11 +41,25 @@ export class DatabaseStorage implements IStorage {
       dmNotifications: true,
       roleSync: true,
       debugMode: false,
+      // Default IDs for backward compatibility or global fallback
+      verifyChannelId: "1396482587635224636",
+      welcomeChannelId: "1396482577769959504",
+      staffChannelId: "1396482676269252638",
+      verifiedRoleId: "1194335353381867541",
+      unverifiedRoleId: "1287746149029118034",
+      // Commands
+      cmd_verify: true,
+      cmd_streaks: true,
+      cmd_easteregg: true,
+      cmd_history: true,
+      cmd_status: true
     };
 
     allSettings.forEach(s => {
-      if (s.key in defaults) {
-        (defaults as any)[s.key] = s.value === 'true';
+      if (s.key.startsWith('cmd_') || ['autoVerify', 'manualReview', 'ephemeralResponses', 'smartCleanup', 'welcomeMessages', 'staffLogging', 'streakTracking', 'dmNotifications', 'roleSync', 'debugMode'].includes(s.key)) {
+        defaults[s.key] = s.value === 'true';
+      } else {
+        defaults[s.key] = s.value;
       }
     });
 

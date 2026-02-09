@@ -63,7 +63,7 @@ export async function sendVerificationMessage(): Promise<string> {
   }
   
   try {
-    const targetChannel = await client.channels.fetch(NOTIFICATION_CHANNEL_ID) as TextChannel;
+    const targetChannel = await client.channels.fetch(botSettings.verifyChannelId || NOTIFICATION_CHANNEL_ID) as TextChannel;
     if (!targetChannel) {
       return "Could not find notification channel.";
     }
@@ -84,7 +84,7 @@ export async function sendVerificationMessage(): Promise<string> {
       .setColor(0x0099FF)
       .setTitle("FlogamingGG Verification")
       .setDescription(`Welcome! To access the full server and get your Verified role, please verify that you are subscribed to [${TARGET_CHANNEL_HANDLE}](${TARGET_CHANNEL_URL}).\n\n**Automated Verification:** Click the button below to link your YouTube account.\n**Manual Verification:** If you prefer, click the manual button to upload a screenshot for staff review.\n\n*Warning: Automated verification will use your YouTube account to verify your subscription status.*`)
-      .setThumbnail("https://www.youtube.com/s/desktop/28214371/img/favicon_144x144.png") // Generic YouTube icon
+      .setThumbnail("https://www.youtube.com/s/desktop/28214371/img/favicon_144x144.png")
       .setFooter({ text: "Official FlogamingGG Verification System" })
       .setTimestamp();
 
@@ -156,12 +156,12 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   // Verification channel menu trigger
-  if (message.channelId === NOTIFICATION_CHANNEL_ID && !message.author.bot) {
+  if (message.channelId === (botSettings.verifyChannelId || NOTIFICATION_CHANNEL_ID) && !message.author.bot) {
     // Role 1194332375212101703 is allowed to chat in the verification channel without triggering the menu
     if (message.member?.roles.cache.has("1194332375212101703")) return;
 
     // Check if user is already verified or currently sending an attachment (manual verification)
-    const isVerified = message.member?.roles.cache.has(VERIFIED_ROLE_ID);
+    const isVerified = message.member?.roles.cache.has(botSettings.verifiedRoleId || VERIFIED_ROLE_ID);
     const isVerifying = message.attachments.size > 0;
 
     if (isVerified) return;
@@ -230,8 +230,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     
     if (isApprove) {
       if (member) {
-        await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
-        await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
+        await member.roles.add(botSettings.verifiedRoleId || VERIFIED_ROLE_ID).catch(console.error);
+        await member.roles.remove(botSettings.unverifiedRoleId || UNVERIFIED_ROLE_ID).catch(console.error);
         await storage.updateUser(userId, { isSubscribed: true, verifiedAt: new Date() });
         if (botSettings.dmNotifications) {
           const dmEmbed = new EmbedBuilder()
@@ -284,7 +284,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
         collector?.on('collect', async (m) => {
           try {
-            const staffChannel = await client.channels.fetch(STAFF_CHANNEL_ID) as TextChannel;
+            const staffChannel = await client.channels.fetch(botSettings.staffChannelId || STAFF_CHANNEL_ID) as TextChannel;
             if (!staffChannel) {
               const errorEmbed = new EmbedBuilder()
                 .setColor(0xFF0000)
@@ -371,7 +371,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         });
       } else if (sub === 'status') {
         const member = await interaction.guild?.members.fetch(interaction.user.id).catch(() => null);
-        const hasVerifiedRole = member?.roles.cache.has(VERIFIED_ROLE_ID);
+        const hasVerifiedRole = member?.roles.cache.has(botSettings.verifiedRoleId || VERIFIED_ROLE_ID);
         
         const user = await storage.getUserByDiscordId(interaction.user.id);
         const isVerified = !!hasVerifiedRole || !!user?.isSubscribed;
@@ -389,7 +389,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       } else if (sub === 'unlink') {
         await storage.updateUser(interaction.user.id, { isSubscribed: false });
         const member = await interaction.guild?.members.fetch(interaction.user.id);
-        if (member) await member.roles.remove(VERIFIED_ROLE_ID).catch(console.error);
+        if (member) await member.roles.remove(botSettings.verifiedRoleId || VERIFIED_ROLE_ID).catch(console.error);
         
         const embed = new EmbedBuilder()
           .setColor(0xFFA500)
@@ -401,7 +401,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const target = interaction.options.getUser('user')!;
         let user = await storage.getUserByDiscordId(target.id);
         const member = await interaction.guild?.members.fetch(target.id).catch(() => null);
-        const hasVerifiedRole = member?.roles.cache.has(VERIFIED_ROLE_ID);
+        const hasVerifiedRole = member?.roles.cache.has(botSettings.verifiedRoleId || VERIFIED_ROLE_ID);
         const isVerified = !!hasVerifiedRole || !!user?.isSubscribed;
 
         if (isVerified && (!user || !user.isSubscribed)) {
@@ -436,8 +436,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await storage.updateUser(target.id, { isSubscribed: true, verifiedAt: new Date() });
         const targetMember = await interaction.guild?.members.fetch(target.id).catch(() => null);
         if (targetMember) {
-          await targetMember.roles.add(VERIFIED_ROLE_ID).catch(console.error);
-          await targetMember.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
+          await targetMember.roles.add(botSettings.verifiedRoleId || VERIFIED_ROLE_ID).catch(console.error);
+          await targetMember.roles.remove(botSettings.unverifiedRoleId || UNVERIFIED_ROLE_ID).catch(console.error);
         }
         
         const embed = new EmbedBuilder()
@@ -457,7 +457,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await interaction.reply({ embeds: [embed], flags: [64] });
     } else if (interaction.commandName === 'easteregg') {
       const member = await interaction.guild?.members.fetch(interaction.user.id).catch(() => null);
-      if (!member?.roles.cache.has(VERIFIED_ROLE_ID)) return interaction.reply({ content: "Verified users only!", flags: [64] });
+      if (!member?.roles.cache.has(botSettings.verifiedRoleId || VERIFIED_ROLE_ID)) return interaction.reply({ content: "Verified users only!", flags: [64] });
       await interaction.reply({ content: "🥧 You found the secret pie! (Verified Easter Egg)", flags: [64] });
     }
     return;
@@ -500,8 +500,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (user && user.isSubscribed) {
       const member = await interaction.guild?.members.fetch(interaction.user.id).catch(() => null);
       if (member) {
-         await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
-         await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
+         await member.roles.add(botSettings.verifiedRoleId || VERIFIED_ROLE_ID).catch(console.error);
+         await member.roles.remove(botSettings.unverifiedRoleId || UNVERIFIED_ROLE_ID).catch(console.error);
       }
       const embed = new EmbedBuilder()
         .setColor(0x00FF00)
@@ -576,8 +576,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const userId = interaction.customId.split("_")[1];
     const member = await interaction.guild?.members.fetch(userId).catch(() => null);
     if (member) {
-      await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
-      await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
+      await member.roles.add(botSettings.verifiedRoleId || VERIFIED_ROLE_ID).catch(console.error);
+      await member.roles.remove(botSettings.unverifiedRoleId || UNVERIFIED_ROLE_ID).catch(console.error);
       await storage.updateUser(userId, { isSubscribed: true, verifiedAt: new Date() });
       const updateEmbed = new EmbedBuilder()
         .setColor(0x00FF00)
@@ -620,8 +620,8 @@ client.on(Events.GuildMemberAdd, async (member) => {
   if (botSettings.roleSync) {
     const user = await storage.getUserByDiscordId(member.id);
     if (user?.isSubscribed) {
-      await member.roles.add(VERIFIED_ROLE_ID).catch(console.error);
-      await member.roles.remove(UNVERIFIED_ROLE_ID).catch(console.error);
+      await member.roles.add(botSettings.verifiedRoleId || VERIFIED_ROLE_ID).catch(console.error);
+      await member.roles.remove(botSettings.unverifiedRoleId || UNVERIFIED_ROLE_ID).catch(console.error);
       if (botSettings.debugMode) {
         console.log(`[DEBUG] Role sync: Restored verified role for ${member.user.tag}`);
       }
@@ -640,10 +640,10 @@ client.on(Events.GuildMemberAdd, async (member) => {
     const welcomeEmbed = new EmbedBuilder()
       .setColor(0x0099FF)
       .setTitle("Subscription Verification Required")
-      .setDescription(`Welcome to FlogamingGG!\nHello <@${member.id}>! To access the full server, please verify that you are subscribed to our YouTube channel.\n\nYou can find the verification instructions in the <#${NOTIFICATION_CHANNEL_ID}> channel.`)
+      .setDescription(`Welcome to FlogamingGG!\nHello <@${member.id}>! To access the full server, please verify that you are subscribed to our YouTube channel.\n\nYou can find the verification instructions in the <#${botSettings.verifyChannelId || NOTIFICATION_CHANNEL_ID}> channel.`)
       .setThumbnail(member.user.displayAvatarURL());
     
-    const channel = await client.channels.fetch(WELCOME_CHANNEL_ID) as TextChannel;
+    const channel = await client.channels.fetch(botSettings.welcomeChannelId || WELCOME_CHANNEL_ID) as TextChannel;
     if (channel) {
       await channel.send({ content: `<@${member.id}>`, embeds: [welcomeEmbed] });
     }

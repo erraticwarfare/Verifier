@@ -57,6 +57,11 @@ interface Settings {
   dmNotifications: boolean;
   roleSync: boolean;
   debugMode: boolean;
+  verifyChannelId?: string;
+  welcomeChannelId?: string;
+  staffChannelId?: string;
+  verifiedRoleId?: string;
+  unverifiedRoleId?: string;
 }
 
 export default function Dashboard() {
@@ -66,6 +71,7 @@ export default function Dashboard() {
   const [bypassPassword, setBypassPassword] = useState("");
   const [isBypassed, setIsBypassed] = useState(false);
   const [selectedGuild, setSelectedGuild] = useState<string | null>(null);
+  const [editingModule, setEditingModule] = useState<string | null>(null);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -225,21 +231,27 @@ export default function Dashboard() {
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && (bypassPassword === "FlogamingGG!12" || bypassPassword === "IForgotThePass")) {
                         setIsBypassed(true);
-                        if (bypassGuildId) handleGuildSelect(bypassGuildId);
+                        if (bypassGuildId) {
+                          handleGuildSelect(bypassGuildId);
+                          setActiveTab("overview");
+                        }
                       }
                     }}
                   />
-                  <div className="flex gap-3">
-                    <Button variant="outline" className="flex-1 h-12 rounded-xl" onClick={() => setShowBypassDialog(false)}>Cancel</Button>
-                    <Button className="flex-1 h-12 rounded-xl" onClick={() => {
-                      if (bypassPassword === "FlogamingGG!12" || bypassPassword === "IForgotThePass") {
-                        setIsBypassed(true);
-                        if (bypassGuildId) handleGuildSelect(bypassGuildId);
-                      } else {
-                        toast({ variant: "destructive", title: "Incorrect password" });
-                      }
-                    }}>Confirm</Button>
-                  </div>
+                        <div className="flex gap-3">
+                          <Button variant="outline" className="flex-1 h-12 rounded-xl" onClick={() => setShowBypassDialog(false)}>Cancel</Button>
+                          <Button className="flex-1 h-12 rounded-xl" onClick={() => {
+                            if (bypassPassword === "FlogamingGG!12" || bypassPassword === "IForgotThePass") {
+                              setIsBypassed(true);
+                              if (bypassGuildId) {
+                                handleGuildSelect(bypassGuildId);
+                                setActiveTab("overview");
+                              }
+                            } else {
+                              toast({ variant: "destructive", title: "Incorrect password" });
+                            }
+                          }}>Confirm</Button>
+                        </div>
                 </div>
               </Card>
             </motion.div>
@@ -300,7 +312,15 @@ export default function Dashboard() {
             <div className="col-span-full text-center p-12 bg-card/30 rounded-3xl border-2 border-dashed border-border">
               <p className="text-muted-foreground">No servers found. Make sure the bot is in your server.</p>
               {isBypassed && (
-                <Button className="mt-4" onClick={() => handleGuildSelect(bypassGuildId || "1194016111730098186")}>Continue to Bypass Dashboard</Button>
+                    <div className="flex flex-col items-center gap-4 mt-6">
+                  <div className="flex items-center gap-2 p-3 bg-primary/5 border border-primary/20 rounded-xl">
+                    <ShieldCheck className="w-5 h-5 text-primary" />
+                    <span className="text-sm font-bold font-mono text-primary">{bypassGuildId || "1194016111730098186"}</span>
+                  </div>
+                  <Button size="lg" className="h-12 px-8 rounded-xl font-bold shadow-xl shadow-primary/20 hover-elevate active-elevate-2" onClick={() => handleGuildSelect(bypassGuildId || "1194016111730098186")}>
+                    Access Dashboard
+                  </Button>
+                </div>
               )}
             </div>
           )}
@@ -687,9 +707,9 @@ export default function Dashboard() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                   {[
-                    { key: "autoVerify", label: "Auto Verification", desc: "Instantly verify users via YouTube API", icon: ShieldCheck },
-                    { key: "welcomeMessages", label: "Welcome System", desc: "Post greeting in the welcome channel", icon: MessageSquare },
-                    { key: "staffLogging", label: "Staff Intelligence", desc: "Log system events to staff channel", icon: Terminal },
+                    { key: "autoVerify", label: "Auto Verification", desc: "Instantly verify users via YouTube API", icon: ShieldCheck, config: [{ key: "verifyChannelId", label: "Verification Channel ID" }, { key: "verifiedRoleId", label: "Verified Role ID" }] },
+                    { key: "welcomeMessages", label: "Welcome System", desc: "Post greeting in the welcome channel", icon: MessageSquare, config: [{ key: "welcomeChannelId", label: "Welcome Channel ID" }] },
+                    { key: "staffLogging", label: "Staff Intelligence", desc: "Log system events to staff channel", icon: Terminal, config: [{ key: "staffChannelId", label: "Staff Channel ID" }] },
                     { key: "streakTracking", label: "Activity Streaks", desc: "Track daily user chat engagement", icon: Zap },
                     { key: "dmNotifications", label: "Direct Messages", desc: "Notify users of status updates", icon: Bell },
                     { key: "roleSync", label: "Role Persistence", desc: "Restore roles on server rejoin", icon: RefreshCw },
@@ -697,80 +717,92 @@ export default function Dashboard() {
                     { key: "smartCleanup", label: "Auto Cleanup", desc: "Delete trigger messages automatically", icon: Bug },
                     { key: "debugMode", label: "Developer Mode", desc: "Enable advanced system diagnostics", icon: Bug },
                   ].map((module) => (
-                    <Card key={module.key} className="overflow-hidden bg-card/30 border-border/50 hover:border-primary/50 transition-all hover-elevate group">
+                    <Card key={module.key} className="overflow-hidden bg-card/30 border-border/50 hover:border-primary/50 transition-all hover-elevate group relative">
                       <CardHeader className="flex flex-row items-center justify-between pb-2">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary group-hover:scale-110 transition-transform flex items-center justify-center">
                             <module.icon className="w-5 h-5" />
                           </div>
-                          <div>
+                          <div className="flex flex-col">
                             <CardTitle className="text-sm font-bold">{module.label}</CardTitle>
-                            <CardDescription className="text-[11px] leading-tight mt-0.5">{module.description || (module as any).desc}</CardDescription>
+                            <CardDescription className="text-[11px] leading-tight mt-0.5">{module.desc}</CardDescription>
                           </div>
                         </div>
-                        <Switch 
-                          checked={(settings as any)?.[module.key] || false}
-                          disabled={!isDashboardAdmin || updateSettingsMutation.isPending}
-                          onCheckedChange={(checked) => {
-                            updateSettingsMutation.mutate({ [module.key]: checked });
-                          }}
-                        />
+                        <div className="flex items-center gap-2">
+                          {module.config && (
+                            <Button 
+                              variant="ghost" 
+                              size="icon" 
+                              className="h-8 w-8 text-muted-foreground hover:text-primary"
+                              onClick={() => setEditingModule(editingModule === module.key ? null : module.key)}
+                            >
+                              <Settings className="w-4 h-4" />
+                            </Button>
+                          )}
+                          <Switch 
+                            checked={(settings as any)?.[module.key] || false}
+                            disabled={!isDashboardAdmin || updateSettingsMutation.isPending}
+                            onCheckedChange={(checked) => {
+                              updateSettingsMutation.mutate({ [module.key]: checked });
+                            }}
+                          />
+                        </div>
                       </CardHeader>
+                      <AnimatePresence>
+                        {editingModule === module.key && module.config && (
+                          <motion.div 
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: "auto", opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            className="px-6 pb-4 pt-2 border-t border-border/20 bg-primary/5"
+                          >
+                            <div className="space-y-3">
+                              {module.config.map((field) => (
+                                <div key={field.key} className="space-y-1">
+                                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{field.label}</label>
+                                  <input 
+                                    className="w-full h-8 px-3 bg-background/50 rounded-lg border border-border/50 focus:ring-1 focus:ring-primary outline-none text-xs transition-all"
+                                    value={(settings as any)?.[field.key] || ""}
+                                    onChange={(e) => updateSettingsMutation.mutate({ [field.key]: e.target.value })}
+                                    disabled={!isDashboardAdmin}
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </Card>
                   ))}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                  <Card className="border-border/50 bg-card/30">
-                    <CardHeader>
-                      <CardTitle className="flex items-center gap-2">
-                        <Activity className="w-5 h-5 text-primary" />
-                        Channel Configuration
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      {[
-                        { key: "verifyChannelId", label: "Verification Channel" },
-                        { key: "welcomeChannelId", label: "Welcome Channel" },
-                        { key: "staffChannelId", label: "Staff Channel" },
-                      ].map((field) => (
-                        <div key={field.key} className="space-y-1.5">
-                          <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{field.label}</label>
-                          <input 
-                            className="w-full h-10 px-4 bg-muted/50 rounded-lg border border-border/50 focus:ring-2 focus:ring-primary outline-none text-sm transition-all"
-                            value={(settings as any)?.[field.key] || ""}
-                            onChange={(e) => updateSettingsMutation.mutate({ [field.key]: e.target.value })}
-                            disabled={!isDashboardAdmin}
-                          />
-                        </div>
-                      ))}
-                    </CardContent>
-                  </Card>
-
-                  <Card className="border-border/50 bg-card/30">
-                    <CardHeader>
-                      <CardTitle className="flex items-center gap-2">
-                        <ShieldCheck className="w-5 h-5 text-primary" />
-                        Role Configuration
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      {[
-                        { key: "verifiedRoleId", label: "Verified Role ID" },
-                        { key: "unverifiedRoleId", label: "Unverified Role ID" },
-                      ].map((field) => (
-                        <div key={field.key} className="space-y-1.5">
-                          <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{field.label}</label>
-                          <input 
-                            className="w-full h-10 px-4 bg-muted/50 rounded-lg border border-border/50 focus:ring-2 focus:ring-primary outline-none text-sm transition-all"
-                            value={(settings as any)?.[field.key] || ""}
-                            onChange={(e) => updateSettingsMutation.mutate({ [field.key]: e.target.value })}
-                            disabled={!isDashboardAdmin}
-                          />
-                        </div>
-                      ))}
-                    </CardContent>
-                  </Card>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-8 border-t border-border/20">
+                  <div className="space-y-4">
+                    <h3 className="text-lg font-bold flex items-center gap-2">
+                      <Activity className="w-5 h-5 text-primary" />
+                      Global Infrastructure
+                    </h3>
+                    <p className="text-xs text-muted-foreground">Manage your server's core Discord IDs and integration endpoints.</p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4">
+                    <Card className="border-border/50 bg-card/30">
+                       <CardContent className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {[
+                          { key: "unverifiedRoleId", label: "Unverified Role ID" },
+                        ].map((field) => (
+                          <div key={field.key} className="space-y-1.5">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{field.label}</label>
+                            <input 
+                              className="w-full h-9 px-4 bg-muted/50 rounded-lg border border-border/50 focus:ring-2 focus:ring-primary outline-none text-sm transition-all"
+                              value={(settings as any)?.[field.key] || ""}
+                              onChange={(e) => updateSettingsMutation.mutate({ [field.key]: e.target.value })}
+                              disabled={!isDashboardAdmin}
+                            />
+                          </div>
+                        ))}
+                      </CardContent>
+                    </Card>
+                  </div>
                 </div>
               </motion.div>
             )}

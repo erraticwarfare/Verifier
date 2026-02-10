@@ -1,7 +1,7 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { StatusCard } from "@/components/StatusCard";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bot, Youtube, ShieldCheck, Terminal, Users, MessageSquare, Heart, Settings, LayoutDashboard, History, Zap, Activity, LogIn, LogOut, CheckCircle2, XCircle, Bell, RefreshCw, Bug } from "lucide-react";
+import { Bot, Youtube, ShieldCheck, Terminal, Users, MessageSquare, Heart, Settings as SettingsIcon, LayoutDashboard, History, Zap, Activity, LogIn, LogOut, CheckCircle2, XCircle, Bell, RefreshCw, Bug } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -62,6 +62,11 @@ interface Settings {
   staffChannelId?: string;
   verifiedRoleId?: string;
   unverifiedRoleId?: string;
+  cmd_verify?: boolean;
+  cmd_streaks?: boolean;
+  cmd_easteregg?: boolean;
+  cmd_history?: boolean;
+  cmd_status?: boolean;
 }
 
 export default function Dashboard() {
@@ -369,8 +374,7 @@ export default function Dashboard() {
               { id: "verified", label: "Verified Users", icon: Users },
               { id: "channels", label: "Active Channels", icon: MessageSquare },
               { id: "logs", label: "Live Output", icon: Terminal },
-              { id: "commands", label: "Commands", icon: Terminal },
-              { id: "settings", label: "Configuration", icon: Settings },
+              { id: "settings", label: "Configuration", icon: SettingsIcon },
             ].map((item, i) => (
               <motion.div
                 key={item.id}

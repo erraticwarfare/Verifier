@@ -4,3 +4,7 @@ dist
 server/public
 vite.config.ts.*
 *.tar.gz
+replit.md
+.replit
+replit.nix
+.replit_history
